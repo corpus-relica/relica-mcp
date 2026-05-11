@@ -337,6 +337,34 @@ class RelicaAPIClient {
     return response.data;
   }
 
+  // Query operations
+  async executeQuery(query: string, options?: { page?: number; pageSize?: number }) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post("/query/execute", {
+      query,
+      ...options,
+    });
+    return response.data;
+  }
+
+  async validateQuery(query: string) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post("/query/validate", { query });
+    return response.data;
+  }
+
+  // Method operations
+  async invokeMethod(entityUid: number, methodName: string, params?: Record<string, unknown>, collectionUid?: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post("/method/invoke", {
+      entityUid,
+      methodName,
+      ...(params && { params }),
+      ...(collectionUid !== undefined && { collectionUid }),
+    });
+    return response.data;
+  }
+
   // Environment operations
   async getEnvironment(userId: number, uid: number) {
     await this.ensureAuthenticated();
@@ -784,6 +812,90 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           required: ["userId", "uid"],
         },
       },
+      // Query tools
+      {
+        name: "execute_query",
+        description: `Execute a GEL (Gellish Expression Language) query against the knowledge graph.
+
+GEL syntax reference:
+- Core pattern: LH > REL > RH (subject > predicate > object)
+- Entities: UID.TERM (e.g. 101.Pump A) or just UID (e.g. 101)
+- Query unknowns: ? for anonymous, N.? for named placeholders (e.g. 1.?, 2.?)
+- Supertype lineage: ^UID (e.g. ^40043.pump — all supertypes of pump)
+- Subtype cone: vUID (e.g. v40043.pump — all subtypes of pump)
+  - Depth limit: v1.UID (direct only), v1-3.UID (levels 1-3)
+- Boolean: | for statement OR, || for block OR, implicit AND between lines
+- Metadata: @KEY=VALUE prefix (e.g. @INTENTION=question)
+- Nested: LH > REL > (RH1, RH2, RH3) expands to three facts
+- Values: UID.value with unit, "string", 2023-04-15 date, true/false
+
+Query examples:
+  101.Pump A > 1190.has as part > ?          — what parts does Pump A have?
+  ? > 1190.has as part > 201.Impeller        — what has Impeller as part?
+  101 > 1190 > 1.?                           — parts of 101, named as placeholder 1
+  1.? > 5935 > 40043.bearing                 — is placeholder 1 classified as bearing?
+  ^40043.pump                                — supertype hierarchy of pump
+  v1.40043.pump > 1190 > ?                   — parts of direct pump subtypes`,
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: {
+              type: "string",
+              description: "GEL query string",
+            },
+            page: {
+              type: "number",
+              description: "Page number (1-indexed, default: 1)",
+            },
+            pageSize: {
+              type: "number",
+              description: "Results per page (default: 50)",
+            },
+          },
+          required: ["query"],
+        },
+      },
+      {
+        name: "validate_query",
+        description: "Validate GEL query syntax without executing. Use this to check a query for syntax errors before running execute_query. Returns whether the query is valid and any error messages.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: {
+              type: "string",
+              description: "GEL query string to validate",
+            },
+          },
+          required: ["query"],
+        },
+      },
+      // Method tools
+      {
+        name: "invoke_method",
+        description: "Invoke a method on an entity. Methods are computed properties or actions defined on entities in the knowledge graph. Returns the method result or a 422 error with interpreter details if invocation fails.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            entityUid: {
+              type: "number",
+              description: "UID of the entity to invoke the method on",
+            },
+            methodName: {
+              type: "string",
+              description: "Name of the method to invoke",
+            },
+            params: {
+              type: "object",
+              description: "Optional parameters to pass to the method",
+            },
+            collectionUid: {
+              type: "number",
+              description: "Optional collection UID for scoping created facts",
+            },
+          },
+          required: ["entityUid", "methodName"],
+        },
+      },
       // System tools
       {
         name: "health_check",
@@ -1116,6 +1228,54 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               type: "text",
               text: JSON.stringify(
                 await client.getEnvironment(a.userId, a.uid),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      // Query tools
+      case "execute_query":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.executeQuery(a.query, {
+                  page: a.page,
+                  pageSize: a.pageSize,
+                }),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "validate_query":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.validateQuery(a.query), null, 2),
+            },
+          ],
+        };
+
+      // Method tools
+      case "invoke_method":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.invokeMethod(
+                  a.entityUid,
+                  a.methodName,
+                  a.params,
+                  a.collectionUid
+                ),
                 null,
                 2
               ),
