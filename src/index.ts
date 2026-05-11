@@ -13,6 +13,7 @@ interface RelicaConfig {
   baseUrl: string;
   email?: string;
   password?: string;
+  apiToken?: string;
 }
 
 // API Client class
@@ -20,6 +21,12 @@ class RelicaAPIClient {
   private client: AxiosInstance;
   private config: RelicaConfig;
   private accessToken: string | null = null;
+  private refreshToken: string | null = null;
+  private isRefreshing = false;
+  private pendingRequests: Array<{
+    resolve: (token: string) => void;
+    reject: (error: any) => void;
+  }> = [];
 
   constructor(config: RelicaConfig) {
     this.config = config;
@@ -30,31 +37,108 @@ class RelicaAPIClient {
       },
     });
 
-    // Add auth interceptor
-    this.client.interceptors.request.use((config) => {
+    this.client.interceptors.request.use((reqConfig) => {
       if (this.accessToken) {
-        config.headers.Authorization = `Bearer ${this.accessToken}`;
+        reqConfig.headers.Authorization = `Bearer ${this.accessToken}`;
       }
-      return config;
+      return reqConfig;
     });
+
+    this.client.interceptors.response.use(
+      (response) => response,
+      async (error) => {
+        const originalRequest = error.config;
+
+        if (
+          error.response?.status !== 401 ||
+          originalRequest._retry ||
+          originalRequest.url === "/auth/refresh" ||
+          originalRequest.url === "/auth/login"
+        ) {
+          return Promise.reject(error);
+        }
+
+        originalRequest._retry = true;
+
+        if (this.isRefreshing) {
+          return new Promise((resolve, reject) => {
+            this.pendingRequests.push({ resolve, reject });
+          }).then((token) => {
+            originalRequest.headers.Authorization = `Bearer ${token}`;
+            return this.client(originalRequest);
+          });
+        }
+
+        this.isRefreshing = true;
+
+        try {
+          const token = await this.refreshAccessToken();
+          this.replayPendingRequests(token);
+          originalRequest.headers.Authorization = `Bearer ${token}`;
+          return this.client(originalRequest);
+        } catch (refreshError) {
+          this.rejectPendingRequests(refreshError);
+          return Promise.reject(refreshError);
+        } finally {
+          this.isRefreshing = false;
+        }
+      }
+    );
   }
 
-  async ensureAuthenticated(): Promise<void> {
-    if (this.accessToken) return;
+  private async refreshAccessToken(): Promise<string> {
+    if (this.refreshToken) {
+      try {
+        const response = await this.client.post("/auth/refresh", {
+          refresh_token: this.refreshToken,
+        });
+        this.accessToken = response.data.access_token;
+        this.refreshToken = response.data.refresh_token;
+        return this.accessToken!;
+      } catch {
+        // Refresh failed — fall through to full re-auth
+      }
+    }
 
+    this.accessToken = null;
+    this.refreshToken = null;
+    await this.authenticate();
+    return this.accessToken!;
+  }
+
+  private replayPendingRequests(token: string) {
+    this.pendingRequests.forEach(({ resolve }) => resolve(token));
+    this.pendingRequests = [];
+  }
+
+  private rejectPendingRequests(error: any) {
+    this.pendingRequests.forEach(({ reject }) => reject(error));
+    this.pendingRequests = [];
+  }
+
+  private async authenticate(): Promise<void> {
     if (!this.config.email || !this.config.password) {
       throw new Error("Email and password required for authentication");
     }
 
-    console.error('Attempting login with username:', this.config.email);
     const response = await this.client.post("/auth/login", {
       username: this.config.email,
       password: this.config.password,
     });
 
-    console.error('Login response:', JSON.stringify(response.data, null, 2));
     this.accessToken = response.data.access_token;
-    console.error('Access token set:', this.accessToken ? 'YES' : 'NO');
+    this.refreshToken = response.data.refresh_token;
+  }
+
+  async ensureAuthenticated(): Promise<void> {
+    if (this.accessToken) return;
+
+    if (this.config.apiToken) {
+      this.accessToken = this.config.apiToken;
+      return;
+    }
+
+    await this.authenticate();
   }
 
   // Search operations
@@ -287,6 +371,7 @@ const config: RelicaConfig = {
   baseUrl: process.env.RELICA_BASE_URL || "http://localhost:2204",
   email: process.env.RELICA_EMAIL,
   password: process.env.RELICA_PASSWORD,
+  apiToken: process.env.RELICA_API_TOKEN,
 };
 
 const client = new RelicaAPIClient(config);
