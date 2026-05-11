@@ -365,6 +365,12 @@ class RelicaAPIClient {
     return response.data;
   }
 
+  async listMethods(uid: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get(`/method/list/${uid}`);
+    return response.data;
+  }
+
   // Environment operations
   async getEnvironment(userId: number, uid: number) {
     await this.ensureAuthenticated();
@@ -871,6 +877,20 @@ Query examples:
       },
       // Method tools
       {
+        name: "list_methods",
+        description: "List all methods available on an entity, including methods inherited from its type hierarchy. Use this to discover method names and parameter signatures before calling invoke_method.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid: {
+              type: "number",
+              description: "Entity UID to list methods for",
+            },
+          },
+          required: ["uid"],
+        },
+      },
+      {
         name: "invoke_method",
         description: "Invoke a method on an entity. Methods are computed properties or actions defined on entities in the knowledge graph. Returns the method result or a 422 error with interpreter details if invocation fails.",
         inputSchema: {
@@ -1264,6 +1284,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
 
       // Method tools
+      case "list_methods":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.listMethods(a.uid), null, 2),
+            },
+          ],
+        };
+
       case "invoke_method":
         return {
           content: [
