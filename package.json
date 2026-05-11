@@ -1,0 +1,23 @@
+{
+  "name": "relica-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for Systema Relica API",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "relica-mcp": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.4",
+    "axios": "^1.7.9"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}
