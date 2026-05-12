@@ -397,6 +397,26 @@ const server = new Server(
     capabilities: {
       tools: {},
     },
+    instructions: `RELICA is a semantic knowledge graph built on Gellish. All knowledge is stored as facts (subject-predicate-object triples). This is NOT a property graph or RDF store — relations and aspects are full entities with their own UIDs, not edge labels or key-value pairs.
+
+STRUCTURE: The primary structure is a kind hierarchy (taxonomic spine) connected by relation 1146 (is a specialization of). Root is 730000 (anything). Individuals attach to kinds via 1225 (is classified as). All other relations are lateral connections between entities.
+
+QUINTESSENTIAL TYPES — six architecturally significant roots that determine method dispatch:
+  730044 physical object | 790229 aspect | 193671 occurrence
+  160170 role | 2850 relation | 790123 state
+An entity's quintessential type is inferred by walking its 1146/1225 chain until hitting one of these branches. Use get_entity_category to retrieve it.
+
+KIND vs INDIVIDUAL: If an entity has a 1146 fact, it is a kind (a type/class). If it has a 1225 fact, it is an individual (an instance). Use get_entity_type to check.
+
+KEY PREDICATES: 1146 specialization (kind→parent kind) | 1225 classification (individual→kind) | 1727 aspect possession (entity→aspect)
+
+TRAVERSAL PATTERN: search_text (find UIDs by name) → get_entity_category (determine quintessential type) → get_model (retrieve full structure) → list_methods / invoke_method (computed properties). Use get_specialization_hierarchy to walk the taxonomy.
+
+SELF-DESCRIBING: The graph describes itself. When uncertain what a UID means, look it up with search_by_uid or get_model. Relation types, aspect types, and roles are all queryable entities.
+
+ASPECTS: Properties are entities, not key-value pairs. A qualified aspect (e.g., color=blue) is: entity →1727→ aspect-entity →1225→ color-kind →5020→ blue-value. A quantified aspect uses 5025 with a unit-of-measure.
+
+RELATIONS: Relation kinds define role-1 (4731) and role-2 (4733) positions. Relations may have synonyms (1981) and inverse phrases (1986) that reverse LH/RH.`,
   }
 );
 
@@ -417,7 +437,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Search tools
       {
         name: "search_text",
-        description: "Search entities by text. Returns matching entities from the knowledge graph.",
+        description: "Search entities by name or phrase. Start here when you have a term but no UID. Returns partial matches across kinds and individuals. Use collectionUID to scope results to a specific domain.",
         inputSchema: {
           type: "object",
           properties: {
@@ -443,7 +463,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "search_by_uid",
-        description: "Search for a specific entity by its UID",
+        description: "Look up a specific entity by its UID. Use when you already have a UID and need to confirm it exists, get its name, or see its definition. Faster than search_text when the UID is known.",
         inputSchema: {
           type: "object",
           properties: {
@@ -458,7 +478,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Entity tools
       {
         name: "resolve_entities",
-        description: "Resolve multiple UIDs to get their full entity information",
+        description: "Batch-resolve multiple UIDs to their full entity records. Use when you have several UIDs from query results or traversal and need to hydrate them all at once. More efficient than calling search_by_uid repeatedly.",
         inputSchema: {
           type: "object",
           properties: {
@@ -473,7 +493,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_specialization_hierarchy",
-        description: "Get the specialization hierarchy (taxonomy) for an entity, ordered from specific to general",
+        description: "Get the full supertype chain (taxonomy) for an entity, ordered from most specific to most general (ending near 730000 'anything'). Use to understand where a kind sits in the ontology and to discover inherited structure via 1146 (specialization) relations.",
         inputSchema: {
           type: "object",
           properties: {
@@ -487,7 +507,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_entity_category",
-        description: "Get the category classification of an entity",
+        description: "Determine which quintessential type an entity belongs to. Returns one of: 'physical object' (730044), 'aspect' (790229), 'occurrence' (193671), 'role' (160170), 'relation' (2850), or 'anything' (no match). Walks the classification/specialization chain to find the root branch. Use to orient yourself before choosing traversal tools.",
         inputSchema: {
           type: "object",
           properties: {
@@ -501,7 +521,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_entity_type",
-        description: "Get the type of an entity",
+        description: "Determine whether an entity is a 'kind' (has 1146 specialization fact), 'individual' (has 1225 classification fact), or 'qualification' (has 1726 fact). Distinct from get_entity_category which returns the ontological root bucket. Use to decide between get_kind_model and get_individual_model.",
         inputSchema: {
           type: "object",
           properties: {
@@ -515,7 +535,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_entity_collections",
-        description: "Get all entity collections defined in the semantic model",
+        description: "List all collections (scoping namespaces) in the knowledge graph. Collections provide multi-tenant statement isolation — all queries are scoped by visible collections. Use to discover available collection UIDs before scoping searches or fact operations.",
         inputSchema: {
           type: "object",
           properties: {},
@@ -524,7 +544,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Fact tools
       {
         name: "get_classified_facts",
-        description: "Get classification facts for an entity",
+        description: "Get all individuals classified under a kind via 1225 (classification) facts. For example, get all pump instances classified under the 'pump' kind. Set recursive=true to include instances of all sub-kinds in the hierarchy.",
         inputSchema: {
           type: "object",
           properties: {
@@ -542,7 +562,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "relate_fact",
-        description: "Create a relationship fact between two entities using a semantic triple (subject-predicate-object)",
+        description: "Create a single fact (subject-predicate-object triple). The rel_type_uid must be a valid relation UID — use search_text or get_subtypes_cone on 2850 to discover relation types. Core bootstrapping predicates: 1146 (specialization), 1225 (classification), 1727 (aspect possession). Use submit_fact_batch instead when asserting multiple facts.",
         inputSchema: {
           type: "object",
           properties: {
@@ -564,7 +584,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "unrelate_fact",
-        description: "Delete a relationship fact between two entities",
+        description: "Delete an existing fact (subject-predicate-object triple). Use get_model or get_classified_facts first to confirm the fact exists before deleting. Requires the exact lh_object_uid, rel_type_uid, and rh_object_uid of the fact to remove.",
         inputSchema: {
           type: "object",
           properties: {
@@ -586,7 +606,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_related_subtypes_cone",
-        description: "Get facts related to an entity within a relation type's subtypes cone",
+        description: "Get facts where the relation type matches rel_type_uid OR any of its subtypes (the full subtype cone). Use for polymorphic queries — e.g., find all 'has as part' variants including specialized part-of relations. Equivalent to a subtype-inclusive relation filter.",
         inputSchema: {
           type: "object",
           properties: {
@@ -604,7 +624,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "submit_fact_batch",
-        description: "Submit a batch of facts to be persisted",
+        description: "Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Preferred for knowledge authoring workflows where multiple related facts should be committed together.",
         inputSchema: {
           type: "object",
           properties: {
@@ -618,7 +638,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_subtypes",
-        description: "Get direct subtype relationships for an entity",
+        description: "Get direct children (depth=1) of a kind via 1146 (specialization). Returns only immediate subtypes, not the full tree. Use get_subtypes_cone for the complete recursive hierarchy.",
         inputSchema: {
           type: "object",
           properties: {
@@ -632,7 +652,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_subtypes_cone",
-        description: "Get the complete subtype hierarchy (cone) for an entity",
+        description: "Get the complete recursive subtype tree rooted at a kind. Equivalent to the 'v' (subtype cone) operator in GEL queries. Use to enumerate all specializations of a concept — e.g., all subtypes of 2850 (relation) to discover available relation types.",
         inputSchema: {
           type: "object",
           properties: {
@@ -647,7 +667,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Model tools
       {
         name: "get_model",
-        description: "Get the semantic model for any entity. Automatically determines entity type and returns appropriate model structure.",
+        description: "Get the semantic model for any entity, auto-detecting whether it is a kind or individual. Use this when you don't know the entity's type — it runs the type detection waterfall (1146=kind, 1225=individual, 1726=aspect) and dispatches to the appropriate model retriever. Use get_kind_model or get_individual_model directly when you already know the entity type to skip detection.",
         inputSchema: {
           type: "object",
           properties: {
@@ -661,7 +681,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_individual_model",
-        description: "Get the semantic model for an individual entity, including properties, classifications, and relationships",
+        description: "Get the semantic model for an individual entity (one that has a 1225 classification fact). Returns classifications, aspects, and relationships. Use when you know the entity is an individual — otherwise use get_model for auto-detection. See also get_models_classified_as for the inverse (all individuals of a kind).",
         inputSchema: {
           type: "object",
           properties: {
@@ -675,7 +695,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_temporal_model",
-        description: "Get the temporal (location-in-time) model for an individual entity",
+        description: "Get time-related attributes for an individual entity (occurrence/event). Returns location-in-time data such as start/end dates and temporal relationships. Use for entities in the occurrence quintessential type (193671) that have time-based structure.",
         inputSchema: {
           type: "object",
           properties: {
@@ -689,7 +709,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_kind_model",
-        description: "Get the semantic model for a kind entity, including properties, relationships, and hierarchical information",
+        description: "Get the semantic model for a kind entity (one that has a 1146 specialization fact). Returns supertype chain, subtypes, defined aspects, and relationships. Use when you know the entity is a kind — otherwise use get_model for auto-detection.",
         inputSchema: {
           type: "object",
           properties: {
@@ -703,7 +723,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_models_classified_as",
-        description: "Get all individual entity models classified under a specific kind (including recursive sub-classifications)",
+        description: "Get all individual models classified under a kind (via 1225), including instances of sub-kinds. The inverse of get_individual_model — given a kind UID, returns all its instances. Use to enumerate concrete entities of a type (e.g., all pumps, all sensors).",
         inputSchema: {
           type: "object",
           properties: {
@@ -717,7 +737,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "pull_model",
-        description: "Execute a Pull specification to fetch an entity with a custom shape. Returns shaped object with _taxonomy field included.",
+        description: "Fetch an entity with a custom-shaped projection defined by a Pull spec. Use when get_model returns too much or too little data and you need specific relation paths traversed. The spec parameter is a nested object describing which relations to follow and what fields to return. The _taxonomy field is always included in results. For standard full models, prefer get_model instead.",
         inputSchema: {
           type: "object",
           properties: {
@@ -735,7 +755,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "scaffold_model",
-        description: "Transform a domain object into fact drafts (without persisting). Useful for previewing transformations.",
+        description: "Step 1 of the authoring pipeline: transform a domain object into fact drafts without persisting. Use to see how a high-level object maps to individual facts before committing. Follow with preview_model to inspect, then persist_model to save.",
         inputSchema: {
           type: "object",
           properties: {
@@ -749,7 +769,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "preview_model",
-        description: "Preview facts that would be created from a semantic model without persisting them",
+        description: "Step 2 of the authoring pipeline: inspect the facts that would be created from model data without persisting. Use after scaffold_model to review the generated triples before committing with persist_model.",
         inputSchema: {
           type: "object",
           properties: {
@@ -763,7 +783,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "persist_model",
-        description: "Persist fact drafts to the database using upsert logic",
+        description: "Step 3 of the authoring pipeline: commit fact drafts to the database using upsert logic. Use after scaffold_model and preview_model to finalize knowledge authoring. This is a write operation — facts become part of the knowledge graph.",
         inputSchema: {
           type: "object",
           properties: {
@@ -778,7 +798,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Kinds tools
       {
         name: "get_kinds",
-        description: "Get a paginated list of kinds with optional sorting and filtering",
+        description: "Browse the taxonomy — returns a paginated list of kind entities (those with 1146 specialization facts). Use sort/filter to find concept UIDs by name when search_text returns too many results. Useful for exploring the ontological structure.",
         inputSchema: {
           type: "object",
           properties: {
@@ -802,7 +822,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Environment tools
       {
         name: "get_environment",
-        description: "Get environment information for a user and environment UID",
+        description: "Get a user's working-memory environment from the Aperture service. Environments are session-scoped contexts that track a user's current working state. Requires both a userId and an environment UID.",
         inputSchema: {
           type: "object",
           properties: {
@@ -878,7 +898,7 @@ Query examples:
       // Method tools
       {
         name: "list_methods",
-        description: "List all methods available on an entity, including methods inherited from its type hierarchy. Use this to discover method names and parameter signatures before calling invoke_method.",
+        description: "List all methods available on an entity. Methods are dispatched based on quintessential type and resolved by walking the supertype chain (1146) — most-specific match wins. Methods come in directional pairs (e.g., getParts/getWhole). Always call this before invoke_method to discover available method names and parameter signatures.",
         inputSchema: {
           type: "object",
           properties: {
@@ -892,7 +912,7 @@ Query examples:
       },
       {
         name: "invoke_method",
-        description: "Invoke a method on an entity. Methods are computed properties or actions defined on entities in the knowledge graph. Returns the method result or a 422 error with interpreter details if invocation fails.",
+        description: "Invoke a method on an entity. Methods are defined in the knowledge graph itself (not in source code) and discovered via list_methods. Always call list_methods first to verify the method exists and check its parameter signature. Returns the method result or a 422 error with interpreter details if invocation fails.",
         inputSchema: {
           type: "object",
           properties: {
