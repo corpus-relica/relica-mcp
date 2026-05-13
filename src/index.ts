@@ -247,6 +247,22 @@ class RelicaAPIClient {
     return response.data;
   }
 
+  async getAllRelatedFacts(uid: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get("/fact/all-related", {
+      params: { uid },
+    });
+    return response.data;
+  }
+
+  async getFactsRelatingEntities(uid1: number, uid2: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get("/fact/relating-entities", {
+      params: { uid1, uid2 },
+    });
+    return response.data;
+  }
+
   async getSubtypes(uid: string) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/fact/subtypes", {
@@ -620,6 +636,38 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
           },
           required: ["lh_object_uid", "rel_type_uid"],
+        },
+      },
+      {
+        name: "get_all_related_facts",
+        description: "Retrieve every fact where an entity participates, as either subject (LH) or object (RH). Use this to get a complete picture of an entity's relationships across all relation types. Returns the full set of facts mentioning the entity. For facts filtered by a specific relation type, use get_related_subtypes_cone instead.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid: {
+              type: "number",
+              description: "Entity UID to retrieve all related facts for",
+            },
+          },
+          required: ["uid"],
+        },
+      },
+      {
+        name: "get_facts_relating_entities",
+        description: "Find all facts that connect two specific entities. Returns facts where uid1 and uid2 both participate, regardless of which is subject (LH) or object (RH). Use this to understand the relationship between two known entities — for example, how a pump and its impeller are connected.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid1: {
+              type: "number",
+              description: "First entity UID",
+            },
+            uid2: {
+              type: "number",
+              description: "Second entity UID",
+            },
+          },
+          required: ["uid1", "uid2"],
         },
       },
       {
@@ -1101,6 +1149,34 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                   a.lh_object_uid,
                   a.rel_type_uid
                 ),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "get_all_related_facts":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.getAllRelatedFacts(a.uid),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "get_facts_relating_entities":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.getFactsRelatingEntities(a.uid1, a.uid2),
                 null,
                 2
               ),
