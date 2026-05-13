@@ -9,6 +9,7 @@ make a wrong choice without this?
 - Server `instructions` and each tool `description` must stay under 2KB — *why: Claude Code client truncates at 2KB; critical content must be front-loaded*
 
 ## Gotchas
+- The server `instructions` field is near capacity (~1900/2048 bytes) — adding new tool references typically requires trimming other sections — *why: each new tool added to the TRAVERSAL PATTERN section pushes the total up; budget ~50-80 bytes per tool mention and plan to cut elsewhere*
 
 ## Glossary
 - GEL (Gellish Expression Language) — *why: the query language for the knowledge graph, uses `LH > REL > RH` (subject > predicate > object) syntax; the execute_query tool embeds a syntax guide inline*
