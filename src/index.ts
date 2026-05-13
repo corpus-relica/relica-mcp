@@ -247,6 +247,22 @@ class RelicaAPIClient {
     return response.data;
   }
 
+  async getAllRelatedFacts(uid: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get("/fact/all-related", {
+      params: { uid },
+    });
+    return response.data;
+  }
+
+  async getFactsRelatingEntities(uid1: number, uid2: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get("/fact/relating-entities", {
+      params: { uid1, uid2 },
+    });
+    return response.data;
+  }
+
   async getSubtypes(uid: string) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/fact/subtypes", {
@@ -397,24 +413,24 @@ const server = new Server(
     capabilities: {
       tools: {},
     },
-    instructions: `RELICA is a semantic knowledge graph built on Gellish. All knowledge is stored as facts (subject-predicate-object triples). This is NOT a property graph or RDF store — relations and aspects are full entities with their own UIDs, not edge labels or key-value pairs.
+    instructions: `RELICA is a semantic knowledge graph built on Gellish. All knowledge is stored as facts (subject-predicate-object triples). Relations and aspects are full entities with their own UIDs, not edge labels or key-value pairs.
 
-STRUCTURE: The primary structure is a kind hierarchy (taxonomic spine) connected by relation 1146 (is a specialization of). Root is 730000 (anything). Individuals attach to kinds via 1225 (is classified as). All other relations are lateral connections between entities.
+STRUCTURE: Kind hierarchy (taxonomic spine) via relation 1146 (specialization). Root is 730000 (anything). Individuals attach to kinds via 1225 (classification). All other relations are lateral connections.
 
-QUINTESSENTIAL TYPES — six architecturally significant roots that determine method dispatch:
+QUINTESSENTIAL TYPES — six roots that determine method dispatch:
   730044 physical object | 790229 aspect | 193671 occurrence
   160170 role | 2850 relation | 790123 state
-An entity's quintessential type is inferred by walking its 1146/1225 chain until hitting one of these branches. Use get_entity_category to retrieve it.
+Inferred by walking the 1146/1225 chain. Use get_entity_category to retrieve.
 
-KIND vs INDIVIDUAL: If an entity has a 1146 fact, it is a kind (a type/class). If it has a 1225 fact, it is an individual (an instance). Use get_entity_type to check.
+KIND vs INDIVIDUAL: 1146 fact → kind (type/class). 1225 fact → individual (instance). Use get_entity_type to check.
 
-KEY PREDICATES: 1146 specialization (kind→parent kind) | 1225 classification (individual→kind) | 1727 aspect possession (entity→aspect)
+KEY PREDICATES: 1146 specialization (kind→parent) | 1225 classification (individual→kind) | 1727 aspect possession (entity→aspect)
 
-TRAVERSAL PATTERN: search_text (find UIDs by name) → get_entity_category (determine quintessential type) → get_model (retrieve full structure) → list_methods / invoke_method (computed properties). Use get_specialization_hierarchy to walk the taxonomy.
+TRAVERSAL PATTERN: search_text (find UIDs) → get_entity_category (quintessential type) → get_model (full structure) → list_methods / invoke_method (computed properties). Use get_specialization_hierarchy to walk the taxonomy. Use get_all_related_facts to see every fact an entity participates in (as subject or object) — the broadest view of an entity's connections. Use get_facts_relating_entities to find all facts connecting two specific entities.
 
-SELF-DESCRIBING: The graph describes itself. When uncertain what a UID means, look it up with search_by_uid or get_model. Relation types, aspect types, and roles are all queryable entities.
+SELF-DESCRIBING: The graph describes itself. When uncertain what a UID means, look it up with search_by_uid or get_model.
 
-ASPECTS: Properties are entities, not key-value pairs. A qualified aspect (e.g., color=blue) is: entity →1727→ aspect-entity →1225→ color-kind →5020→ blue-value. A quantified aspect uses 5025 with a unit-of-measure.
+ASPECTS: Properties are entities, not key-value pairs. A qualified aspect (e.g., color=blue) is: entity →1727→ aspect-entity →1225→ color-kind →5020→ blue-value. Quantified aspects use 5025 with a unit-of-measure.
 
 RELATIONS: Relation kinds define role-1 (4731) and role-2 (4733) positions. Relations may have synonyms (1981) and inverse phrases (1986) that reverse LH/RH.`,
   }
@@ -620,6 +636,38 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
           },
           required: ["lh_object_uid", "rel_type_uid"],
+        },
+      },
+      {
+        name: "get_all_related_facts",
+        description: "Retrieve every fact where an entity participates, as either subject (LH) or object (RH). Use this to get a complete picture of an entity's relationships across all relation types. Returns the full set of facts mentioning the entity. For facts filtered by a specific relation type, use get_related_subtypes_cone instead.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid: {
+              type: "number",
+              description: "Entity UID to retrieve all related facts for",
+            },
+          },
+          required: ["uid"],
+        },
+      },
+      {
+        name: "get_facts_relating_entities",
+        description: "Find all facts that connect two specific entities. Returns facts where uid1 and uid2 both participate, regardless of which is subject (LH) or object (RH). Use this to understand the relationship between two known entities — for example, how a pump and its impeller are connected.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid1: {
+              type: "number",
+              description: "First entity UID",
+            },
+            uid2: {
+              type: "number",
+              description: "Second entity UID",
+            },
+          },
+          required: ["uid1", "uid2"],
         },
       },
       {
@@ -1101,6 +1149,34 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                   a.lh_object_uid,
                   a.rel_type_uid
                 ),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "get_all_related_facts":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.getAllRelatedFacts(a.uid),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "get_facts_relating_entities":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.getFactsRelatingEntities(a.uid1, a.uid2),
                 null,
                 2
               ),
