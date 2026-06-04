@@ -213,12 +213,23 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async relateFact(lh_object_uid: number, rel_type_uid: number, rh_object_uid: number) {
+  async relateFact(
+    lh_object_uid: number,
+    rel_type_uid: number,
+    rh_object_uid: number,
+    options?: {
+      partial_definition?: string;
+      full_definition?: string;
+      collection_uid?: number;
+      collection_name?: string;
+    }
+  ) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/fact/relate", {
       lh_object_uid,
       rel_type_uid,
       rh_object_uid,
+      ...options,
     });
     return response.data;
   }
@@ -593,6 +604,22 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             rh_object_uid: {
               type: "number",
               description: "Right-hand object UID (object)",
+            },
+            partial_definition: {
+              type: "string",
+              description: "Optional partial definition of this relationship",
+            },
+            full_definition: {
+              type: "string",
+              description: "Optional full definition of this relationship",
+            },
+            collection_uid: {
+              type: "number",
+              description: "Optional collection UID to scope this fact to",
+            },
+            collection_name: {
+              type: "string",
+              description: "Optional collection name",
             },
           },
           required: ["lh_object_uid", "rel_type_uid", "rh_object_uid"],
@@ -1112,7 +1139,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 await client.relateFact(
                   a.lh_object_uid,
                   a.rel_type_uid,
-                  a.rh_object_uid
+                  a.rh_object_uid,
+                  {
+                    partial_definition: a.partial_definition,
+                    full_definition: a.full_definition,
+                    collection_uid: a.collection_uid,
+                    collection_name: a.collection_name,
+                  }
                 ),
                 null,
                 2
