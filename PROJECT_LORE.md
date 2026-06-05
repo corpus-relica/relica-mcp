@@ -7,6 +7,7 @@ make a wrong choice without this?
 ## Invariants
 - All MCP client methods must call `ensureAuthenticated()` before API calls — *why: auth token may be expired; the interceptor handles refresh but only if the initial request includes a valid token*
 - Server `instructions` and each tool `description` must stay under 2KB — *why: Claude Code client truncates at 2KB; critical content must be front-loaded*
+- Optional tool params that map to Portal `additionalFields` must use flat keys matching Archivist's `finalFact` interface — *why: nested objects won't spread correctly; Portal destructures the three UIDs and spreads the rest as `additionalFields`, which Archivist merges over defaults with `...additionalFields`*
 
 ## Gotchas
 - The server `instructions` field is near capacity (~1900/2048 bytes) — adding new tool references typically requires trimming other sections — *why: each new tool added to the TRAVERSAL PATTERN section pushes the total up; budget ~50-80 bytes per tool mention and plan to cut elsewhere*
