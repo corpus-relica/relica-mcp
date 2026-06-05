@@ -330,21 +330,29 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async scaffoldModel(domainObject: any) {
+  async scaffoldModel(spec: any, payload: any, options?: any) {
     await this.ensureAuthenticated();
-    const response = await this.client.post("/model/scaffold", domainObject);
+    const response = await this.client.post("/model/scaffold", {
+      spec,
+      payload,
+      options,
+    });
     return response.data;
   }
 
   async previewModel(modelData: any) {
     await this.ensureAuthenticated();
-    const response = await this.client.post("/model/preview", modelData);
+    const response = await this.client.post("/model/preview", {
+      model: modelData,
+    });
     return response.data;
   }
 
-  async persistModel(factDrafts: any) {
+  async persistModel(factDrafts: any[]) {
     await this.ensureAuthenticated();
-    const response = await this.client.post("/model/persist", factDrafts);
+    const response = await this.client.post("/model/persist", {
+      drafts: factDrafts,
+    });
     return response.data;
   }
 
@@ -830,27 +838,41 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "scaffold_model",
-        description: "Step 1 of the authoring pipeline: transform a domain object into fact drafts without persisting. Use to see how a high-level object maps to individual facts before committing. Follow with preview_model to inspect, then persist_model to save.",
+        description:
+          "Step 1 of the authoring pipeline: transforms a domain object into fact drafts without persisting. Requires `spec` (PullSpec defining structure) and `payload` (values + entity UIDs). New entities need `_uid` in range 1-99 (temp, resolved at persist). Use `spec._type: [relUid, targetUid]` to set the root classification/specialization fact. KIND CREATION: spec `{ _type: [1146, 730044], name: { _field: \"lh_object_name\" } }` with payload `{ _uid: 1, name: \"note\" }` produces a specialization-of-physical-object draft. INDIVIDUAL CREATION: use `_type: [1225, kindUid]`. Common parent UIDs: 730044 (physical object), 790229 (aspect), 193671 (occurrence). Follow with preview_model then persist_model.",
         inputSchema: {
           type: "object",
           properties: {
-            domainObject: {
+            spec: {
               type: "object",
-              description: "Domain object to scaffold into facts",
+              description:
+                "PullSpec defining the structure. Use _type: [relUid, targetUid] for root fact. Use _field to map payload keys to fact fields.",
+            },
+            payload: {
+              type: "object",
+              description:
+                "Values for the spec. Must include _uid (1-99 for new entities). Keys match _field references in the spec.",
+            },
+            options: {
+              type: "object",
+              description:
+                "Optional. Supports useUidService (boolean), placeholderStart/placeholderEnd (number), rootUid (number).",
             },
           },
-          required: ["domainObject"],
+          required: ["spec", "payload"],
         },
       },
       {
         name: "preview_model",
-        description: "Step 2 of the authoring pipeline: inspect the facts that would be created from model data without persisting. Use after scaffold_model to review the generated triples before committing with persist_model.",
+        description:
+          "Step 2 of the authoring pipeline: inspect the facts that would be created from model data without persisting. Use after scaffold_model to review the generated triples before committing with persist_model.",
         inputSchema: {
           type: "object",
           properties: {
             modelData: {
               type: "object",
-              description: "Model data to preview",
+              description:
+                "The scaffolded model object to preview (the result from scaffold_model).",
             },
           },
           required: ["modelData"],
@@ -858,13 +880,16 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "persist_model",
-        description: "Step 3 of the authoring pipeline: commit fact drafts to the database using upsert logic. Use after scaffold_model and preview_model to finalize knowledge authoring. This is a write operation — facts become part of the knowledge graph.",
+        description:
+          "Step 3 of the authoring pipeline: commit fact drafts to the database using upsert logic. Use after scaffold_model and preview_model to finalize knowledge authoring. This is a write operation — facts become part of the knowledge graph.",
         inputSchema: {
           type: "object",
           properties: {
             factDrafts: {
-              type: "object",
-              description: "Fact drafts to persist",
+              type: "array",
+              items: { type: "object" },
+              description:
+                "Array of fact draft objects to persist (the facts array from scaffold_model output).",
             },
           },
           required: ["factDrafts"],
@@ -1322,7 +1347,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             {
               type: "text",
               text: JSON.stringify(
-                await client.scaffoldModel(a.domainObject),
+                await client.scaffoldModel(a.spec, a.payload, a.options),
                 null,
                 2
               ),
