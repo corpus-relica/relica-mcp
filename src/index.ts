@@ -254,7 +254,9 @@ class RelicaAPIClient {
 
   async submitFactBatch(facts: any[]) {
     await this.ensureAuthenticated();
-    const response = await this.client.post("/fact/submit-batch", facts);
+    const response = await this.client.post("/fact/submit-batch", {
+      facts,
+    });
     return response.data;
   }
 
@@ -707,13 +709,94 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "submit_fact_batch",
-        description: "Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Preferred for knowledge authoring workflows where multiple related facts should be committed together.",
+        description:
+          "Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: 101, rel_type_uid: 1225, rh_object_uid: 730044 }, { lh_object_uid: 102, rel_type_uid: 1146, rh_object_uid: 730044 }].",
         inputSchema: {
           type: "object",
           properties: {
             facts: {
               type: "array",
               description: "Array of fact objects to persist",
+              items: {
+                type: "object",
+                required: [
+                  "lh_object_uid",
+                  "rel_type_uid",
+                  "rh_object_uid",
+                ],
+                properties: {
+                  lh_object_uid: {
+                    type: "number",
+                    description: "Subject entity UID",
+                  },
+                  rel_type_uid: {
+                    type: "number",
+                    description: "Relation type UID (predicate)",
+                  },
+                  rh_object_uid: {
+                    type: "number",
+                    description: "Object entity UID",
+                  },
+                  lh_object_name: {
+                    type: "string",
+                    description:
+                      "Subject name (auto-resolved if omitted)",
+                  },
+                  rel_type_name: {
+                    type: "string",
+                    description:
+                      "Relation name (auto-resolved if omitted)",
+                  },
+                  rh_object_name: {
+                    type: "string",
+                    description:
+                      "Object name (auto-resolved if omitted)",
+                  },
+                  partial_definition: {
+                    type: "string",
+                    description: "Short definition of this relationship",
+                  },
+                  full_definition: {
+                    type: "string",
+                    description: "Full definition",
+                  },
+                  collection_uid: {
+                    type: "number",
+                    description: "Collection UID to scope this fact",
+                  },
+                  collection_name: {
+                    type: "string",
+                    description: "Collection name",
+                  },
+                  language_uid: {
+                    type: "number",
+                    description: "Language UID",
+                  },
+                  language: {
+                    type: "string",
+                    description: "Language name",
+                  },
+                  approval_status: {
+                    type: "string",
+                    description:
+                      "Approval status (default: accepted)",
+                  },
+                  author: {
+                    type: "string",
+                    description:
+                      "Author (injected from auth token if omitted)",
+                  },
+                  remarks: {
+                    type: "string",
+                    description: "Free-text remarks",
+                  },
+                  effective_from: {
+                    type: "string",
+                    description:
+                      "Effective-from date (ISO 8601)",
+                  },
+                },
+              },
             },
           },
           required: ["facts"],
