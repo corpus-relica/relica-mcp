@@ -13,6 +13,7 @@ interface RelicaConfig {
   baseUrl: string;
   email?: string;
   password?: string;
+  apiToken?: string;
 }
 
 // API Client class
@@ -20,6 +21,12 @@ class RelicaAPIClient {
   private client: AxiosInstance;
   private config: RelicaConfig;
   private accessToken: string | null = null;
+  private refreshToken: string | null = null;
+  private isRefreshing = false;
+  private pendingRequests: Array<{
+    resolve: (token: string) => void;
+    reject: (error: any) => void;
+  }> = [];
 
   constructor(config: RelicaConfig) {
     this.config = config;
@@ -30,31 +37,108 @@ class RelicaAPIClient {
       },
     });
 
-    // Add auth interceptor
-    this.client.interceptors.request.use((config) => {
+    this.client.interceptors.request.use((reqConfig) => {
       if (this.accessToken) {
-        config.headers.Authorization = `Bearer ${this.accessToken}`;
+        reqConfig.headers.Authorization = `Bearer ${this.accessToken}`;
       }
-      return config;
+      return reqConfig;
     });
+
+    this.client.interceptors.response.use(
+      (response) => response,
+      async (error) => {
+        const originalRequest = error.config;
+
+        if (
+          error.response?.status !== 401 ||
+          originalRequest._retry ||
+          originalRequest.url === "/auth/refresh" ||
+          originalRequest.url === "/auth/login"
+        ) {
+          return Promise.reject(error);
+        }
+
+        originalRequest._retry = true;
+
+        if (this.isRefreshing) {
+          return new Promise((resolve, reject) => {
+            this.pendingRequests.push({ resolve, reject });
+          }).then((token) => {
+            originalRequest.headers.Authorization = `Bearer ${token}`;
+            return this.client(originalRequest);
+          });
+        }
+
+        this.isRefreshing = true;
+
+        try {
+          const token = await this.refreshAccessToken();
+          this.replayPendingRequests(token);
+          originalRequest.headers.Authorization = `Bearer ${token}`;
+          return this.client(originalRequest);
+        } catch (refreshError) {
+          this.rejectPendingRequests(refreshError);
+          return Promise.reject(refreshError);
+        } finally {
+          this.isRefreshing = false;
+        }
+      }
+    );
   }
 
-  async ensureAuthenticated(): Promise<void> {
-    if (this.accessToken) return;
+  private async refreshAccessToken(): Promise<string> {
+    if (this.refreshToken) {
+      try {
+        const response = await this.client.post("/auth/refresh", {
+          refresh_token: this.refreshToken,
+        });
+        this.accessToken = response.data.access_token;
+        this.refreshToken = response.data.refresh_token;
+        return this.accessToken!;
+      } catch {
+        // Refresh failed — fall through to full re-auth
+      }
+    }
 
+    this.accessToken = null;
+    this.refreshToken = null;
+    await this.authenticate();
+    return this.accessToken!;
+  }
+
+  private replayPendingRequests(token: string) {
+    this.pendingRequests.forEach(({ resolve }) => resolve(token));
+    this.pendingRequests = [];
+  }
+
+  private rejectPendingRequests(error: any) {
+    this.pendingRequests.forEach(({ reject }) => reject(error));
+    this.pendingRequests = [];
+  }
+
+  private async authenticate(): Promise<void> {
     if (!this.config.email || !this.config.password) {
       throw new Error("Email and password required for authentication");
     }
 
-    console.error('Attempting login with username:', this.config.email);
     const response = await this.client.post("/auth/login", {
       username: this.config.email,
       password: this.config.password,
     });
 
-    console.error('Login response:', JSON.stringify(response.data, null, 2));
     this.accessToken = response.data.access_token;
-    console.error('Access token set:', this.accessToken ? 'YES' : 'NO');
+    this.refreshToken = response.data.refresh_token;
+  }
+
+  async ensureAuthenticated(): Promise<void> {
+    if (this.accessToken) return;
+
+    if (this.config.apiToken) {
+      this.accessToken = this.config.apiToken;
+      return;
+    }
+
+    await this.authenticate();
   }
 
   // Search operations
@@ -129,12 +213,23 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async relateFact(lh_object_uid: number, rel_type_uid: number, rh_object_uid: number) {
+  async relateFact(
+    lh_object_uid: number,
+    rel_type_uid: number,
+    rh_object_uid: number,
+    options?: {
+      partial_definition?: string;
+      full_definition?: string;
+      collection_uid?: number;
+      collection_name?: string;
+    }
+  ) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/fact/relate", {
       lh_object_uid,
       rel_type_uid,
       rh_object_uid,
+      ...options,
     });
     return response.data;
   }
@@ -159,7 +254,25 @@ class RelicaAPIClient {
 
   async submitFactBatch(facts: any[]) {
     await this.ensureAuthenticated();
-    const response = await this.client.post("/fact/submit-batch", facts);
+    const response = await this.client.post("/fact/submit-batch", {
+      facts,
+    });
+    return response.data;
+  }
+
+  async getAllRelatedFacts(uid: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get("/fact/all-related", {
+      params: { uid },
+    });
+    return response.data;
+  }
+
+  async getFactsRelatingEntities(uid1: number, uid2: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get("/fact/relating-entities", {
+      params: { uid1, uid2 },
+    });
     return response.data;
   }
 
@@ -219,21 +332,29 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async scaffoldModel(domainObject: any) {
+  async scaffoldModel(spec: any, payload: any, options?: any) {
     await this.ensureAuthenticated();
-    const response = await this.client.post("/model/scaffold", domainObject);
+    const response = await this.client.post("/model/scaffold", {
+      spec,
+      payload,
+      options,
+    });
     return response.data;
   }
 
   async previewModel(modelData: any) {
     await this.ensureAuthenticated();
-    const response = await this.client.post("/model/preview", modelData);
+    const response = await this.client.post("/model/preview", {
+      model: modelData,
+    });
     return response.data;
   }
 
-  async persistModel(factDrafts: any) {
+  async persistModel(factDrafts: any[]) {
     await this.ensureAuthenticated();
-    const response = await this.client.post("/model/persist", factDrafts);
+    const response = await this.client.post("/model/persist", {
+      drafts: factDrafts,
+    });
     return response.data;
   }
 
@@ -250,6 +371,40 @@ class RelicaAPIClient {
     if (options?.filter) params.filter = JSON.stringify(options.filter);
     
     const response = await this.client.get("/kinds", { params });
+    return response.data;
+  }
+
+  // Query operations
+  async executeQuery(query: string, options?: { page?: number; pageSize?: number }) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post("/query/execute", {
+      query,
+      ...options,
+    });
+    return response.data;
+  }
+
+  async validateQuery(query: string) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post("/query/validate", { query });
+    return response.data;
+  }
+
+  // Method operations
+  async invokeMethod(entityUid: number, methodName: string, params?: Record<string, unknown>, collectionUid?: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post("/method/invoke", {
+      entityUid,
+      methodName,
+      ...(params && { params }),
+      ...(collectionUid !== undefined && { collectionUid }),
+    });
+    return response.data;
+  }
+
+  async listMethods(uid: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get(`/method/list/${uid}`);
     return response.data;
   }
 
@@ -279,6 +434,26 @@ const server = new Server(
     capabilities: {
       tools: {},
     },
+    instructions: `RELICA is a semantic knowledge graph built on Gellish. All knowledge is stored as facts (subject-predicate-object triples). Relations and aspects are full entities with their own UIDs, not edge labels or key-value pairs.
+
+STRUCTURE: Kind hierarchy (taxonomic spine) via relation 1146 (specialization). Root is 730000 (anything). Individuals attach to kinds via 1225 (classification). All other relations are lateral connections.
+
+QUINTESSENTIAL TYPES — six roots that determine method dispatch:
+  730044 physical object | 790229 aspect | 193671 occurrence
+  160170 role | 2850 relation | 790123 state
+Inferred by walking the 1146/1225 chain. Use get_entity_category to retrieve.
+
+KIND vs INDIVIDUAL: 1146 fact → kind (type/class). 1225 fact → individual (instance). Use get_entity_type to check.
+
+KEY PREDICATES: 1146 specialization (kind→parent) | 1225 classification (individual→kind) | 1727 aspect possession (entity→aspect)
+
+TRAVERSAL PATTERN: search_text (find UIDs) → get_entity_category (quintessential type) → get_model (full structure) → list_methods / invoke_method (computed properties). Use get_specialization_hierarchy to walk the taxonomy. Use get_all_related_facts to see every fact an entity participates in (as subject or object) — the broadest view of an entity's connections. Use get_facts_relating_entities to find all facts connecting two specific entities.
+
+SELF-DESCRIBING: The graph describes itself. When uncertain what a UID means, look it up with search_by_uid or get_model.
+
+ASPECTS: Properties are entities, not key-value pairs. A qualified aspect (e.g., color=blue) is: entity →1727→ aspect-entity →1225→ color-kind →5020→ blue-value. Quantified aspects use 5025 with a unit-of-measure.
+
+RELATIONS: Relation kinds define role-1 (4731) and role-2 (4733) positions. Relations may have synonyms (1981) and inverse phrases (1986) that reverse LH/RH.`,
   }
 );
 
@@ -287,6 +462,7 @@ const config: RelicaConfig = {
   baseUrl: process.env.RELICA_BASE_URL || "http://localhost:2204",
   email: process.env.RELICA_EMAIL,
   password: process.env.RELICA_PASSWORD,
+  apiToken: process.env.RELICA_API_TOKEN,
 };
 
 const client = new RelicaAPIClient(config);
@@ -298,7 +474,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Search tools
       {
         name: "search_text",
-        description: "Search entities by text. Returns matching entities from the knowledge graph.",
+        description: "Search entities by name or phrase. Start here when you have a term but no UID. Returns partial matches across kinds and individuals. Use collectionUID to scope results to a specific domain.",
         inputSchema: {
           type: "object",
           properties: {
@@ -324,7 +500,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "search_by_uid",
-        description: "Search for a specific entity by its UID",
+        description: "Look up a specific entity by its UID. Use when you already have a UID and need to confirm it exists, get its name, or see its definition. Faster than search_text when the UID is known.",
         inputSchema: {
           type: "object",
           properties: {
@@ -339,7 +515,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Entity tools
       {
         name: "resolve_entities",
-        description: "Resolve multiple UIDs to get their full entity information",
+        description: "Batch-resolve multiple UIDs to their full entity records. Use when you have several UIDs from query results or traversal and need to hydrate them all at once. More efficient than calling search_by_uid repeatedly.",
         inputSchema: {
           type: "object",
           properties: {
@@ -354,7 +530,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_specialization_hierarchy",
-        description: "Get the specialization hierarchy (taxonomy) for an entity, ordered from specific to general",
+        description: "Get the full supertype chain (taxonomy) for an entity, ordered from most specific to most general (ending near 730000 'anything'). Use to understand where a kind sits in the ontology and to discover inherited structure via 1146 (specialization) relations.",
         inputSchema: {
           type: "object",
           properties: {
@@ -368,7 +544,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_entity_category",
-        description: "Get the category classification of an entity",
+        description: "Determine which quintessential type an entity belongs to. Returns one of: 'physical object' (730044), 'aspect' (790229), 'occurrence' (193671), 'role' (160170), 'relation' (2850), or 'anything' (no match). Walks the classification/specialization chain to find the root branch. Use to orient yourself before choosing traversal tools.",
         inputSchema: {
           type: "object",
           properties: {
@@ -382,7 +558,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_entity_type",
-        description: "Get the type of an entity",
+        description: "Determine whether an entity is a 'kind' (has 1146 specialization fact), 'individual' (has 1225 classification fact), or 'qualification' (has 1726 fact). Distinct from get_entity_category which returns the ontological root bucket. Use to decide between get_kind_model and get_individual_model.",
         inputSchema: {
           type: "object",
           properties: {
@@ -396,7 +572,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_entity_collections",
-        description: "Get all entity collections defined in the semantic model",
+        description: "List all collections (scoping namespaces) in the knowledge graph. Collections provide multi-tenant statement isolation — all queries are scoped by visible collections. Use to discover available collection UIDs before scoping searches or fact operations.",
         inputSchema: {
           type: "object",
           properties: {},
@@ -405,7 +581,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Fact tools
       {
         name: "get_classified_facts",
-        description: "Get classification facts for an entity",
+        description: "Get all individuals classified under a kind via 1225 (classification) facts. For example, get all pump instances classified under the 'pump' kind. Set recursive=true to include instances of all sub-kinds in the hierarchy.",
         inputSchema: {
           type: "object",
           properties: {
@@ -423,7 +599,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "relate_fact",
-        description: "Create a relationship fact between two entities using a semantic triple (subject-predicate-object)",
+        description: "Create a single fact (subject-predicate-object triple). The rel_type_uid must be a valid relation UID — use search_text or get_subtypes_cone on 2850 to discover relation types. Core bootstrapping predicates: 1146 (specialization), 1225 (classification), 1727 (aspect possession). Use submit_fact_batch instead when asserting multiple facts.",
         inputSchema: {
           type: "object",
           properties: {
@@ -439,13 +615,29 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               type: "number",
               description: "Right-hand object UID (object)",
             },
+            partial_definition: {
+              type: "string",
+              description: "Optional partial definition of this relationship",
+            },
+            full_definition: {
+              type: "string",
+              description: "Optional full definition of this relationship",
+            },
+            collection_uid: {
+              type: "number",
+              description: "Optional collection UID to scope this fact to",
+            },
+            collection_name: {
+              type: "string",
+              description: "Optional collection name",
+            },
           },
           required: ["lh_object_uid", "rel_type_uid", "rh_object_uid"],
         },
       },
       {
         name: "unrelate_fact",
-        description: "Delete a relationship fact between two entities",
+        description: "Delete an existing fact (subject-predicate-object triple). Use get_model or get_classified_facts first to confirm the fact exists before deleting. Requires the exact lh_object_uid, rel_type_uid, and rh_object_uid of the fact to remove.",
         inputSchema: {
           type: "object",
           properties: {
@@ -467,7 +659,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_related_subtypes_cone",
-        description: "Get facts related to an entity within a relation type's subtypes cone",
+        description: "Get facts where the relation type matches rel_type_uid OR any of its subtypes (the full subtype cone). Use for polymorphic queries — e.g., find all 'has as part' variants including specialized part-of relations. Equivalent to a subtype-inclusive relation filter.",
         inputSchema: {
           type: "object",
           properties: {
@@ -484,14 +676,127 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
+        name: "get_all_related_facts",
+        description: "Retrieve every fact where an entity participates, as either subject (LH) or object (RH). Use this to get a complete picture of an entity's relationships across all relation types. Returns the full set of facts mentioning the entity. For facts filtered by a specific relation type, use get_related_subtypes_cone instead.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid: {
+              type: "number",
+              description: "Entity UID to retrieve all related facts for",
+            },
+          },
+          required: ["uid"],
+        },
+      },
+      {
+        name: "get_facts_relating_entities",
+        description: "Find all facts that connect two specific entities. Returns facts where uid1 and uid2 both participate, regardless of which is subject (LH) or object (RH). Use this to understand the relationship between two known entities — for example, how a pump and its impeller are connected.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid1: {
+              type: "number",
+              description: "First entity UID",
+            },
+            uid2: {
+              type: "number",
+              description: "Second entity UID",
+            },
+          },
+          required: ["uid1", "uid2"],
+        },
+      },
+      {
         name: "submit_fact_batch",
-        description: "Submit a batch of facts to be persisted",
+        description:
+          "Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: 101, rel_type_uid: 1225, rh_object_uid: 730044 }, { lh_object_uid: 102, rel_type_uid: 1146, rh_object_uid: 730044 }].",
         inputSchema: {
           type: "object",
           properties: {
             facts: {
               type: "array",
               description: "Array of fact objects to persist",
+              items: {
+                type: "object",
+                required: [
+                  "lh_object_uid",
+                  "rel_type_uid",
+                  "rh_object_uid",
+                ],
+                properties: {
+                  lh_object_uid: {
+                    type: "number",
+                    description: "Subject entity UID",
+                  },
+                  rel_type_uid: {
+                    type: "number",
+                    description: "Relation type UID (predicate)",
+                  },
+                  rh_object_uid: {
+                    type: "number",
+                    description: "Object entity UID",
+                  },
+                  lh_object_name: {
+                    type: "string",
+                    description:
+                      "Subject name (auto-resolved if omitted)",
+                  },
+                  rel_type_name: {
+                    type: "string",
+                    description:
+                      "Relation name (auto-resolved if omitted)",
+                  },
+                  rh_object_name: {
+                    type: "string",
+                    description:
+                      "Object name (auto-resolved if omitted)",
+                  },
+                  partial_definition: {
+                    type: "string",
+                    description: "Short definition of this relationship",
+                  },
+                  full_definition: {
+                    type: "string",
+                    description: "Full definition",
+                  },
+                  collection_uid: {
+                    type: "number",
+                    description: "Collection UID to scope this fact",
+                  },
+                  collection_name: {
+                    type: "string",
+                    description: "Collection name",
+                  },
+                  language_uid: {
+                    type: "number",
+                    description: "Language UID",
+                  },
+                  language: {
+                    type: "string",
+                    description: "Language name",
+                  },
+                  approval_status: {
+                    type: "string",
+                    description:
+                      "Approval status (default: accepted)",
+                  },
+                  author: {
+                    type: "string",
+                    description:
+                      "Author (injected from auth token if omitted)",
+                  },
+                  remarks: {
+                    type: "string",
+                    description: "Free-text remarks",
+                  },
+                  effective_from: {
+                    type: "string",
+                    description:
+                      "Effective-from date (ISO 8601)",
+                  },
+                },
+              },
             },
           },
           required: ["facts"],
@@ -499,7 +804,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_subtypes",
-        description: "Get direct subtype relationships for an entity",
+        description: "Get direct children (depth=1) of a kind via 1146 (specialization). Returns only immediate subtypes, not the full tree. Use get_subtypes_cone for the complete recursive hierarchy.",
         inputSchema: {
           type: "object",
           properties: {
@@ -513,7 +818,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_subtypes_cone",
-        description: "Get the complete subtype hierarchy (cone) for an entity",
+        description: "Get the complete recursive subtype tree rooted at a kind. Equivalent to the 'v' (subtype cone) operator in GEL queries. Use to enumerate all specializations of a concept — e.g., all subtypes of 2850 (relation) to discover available relation types.",
         inputSchema: {
           type: "object",
           properties: {
@@ -528,7 +833,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Model tools
       {
         name: "get_model",
-        description: "Get the semantic model for any entity. Automatically determines entity type and returns appropriate model structure.",
+        description: "Get the semantic model for any entity, auto-detecting whether it is a kind or individual. Use this when you don't know the entity's type — it runs the type detection waterfall (1146=kind, 1225=individual, 1726=aspect) and dispatches to the appropriate model retriever. Use get_kind_model or get_individual_model directly when you already know the entity type to skip detection.",
         inputSchema: {
           type: "object",
           properties: {
@@ -542,7 +847,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_individual_model",
-        description: "Get the semantic model for an individual entity, including properties, classifications, and relationships",
+        description: "Get the semantic model for an individual entity (one that has a 1225 classification fact). Returns classifications, aspects, and relationships. Use when you know the entity is an individual — otherwise use get_model for auto-detection. See also get_models_classified_as for the inverse (all individuals of a kind).",
         inputSchema: {
           type: "object",
           properties: {
@@ -556,7 +861,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_temporal_model",
-        description: "Get the temporal (location-in-time) model for an individual entity",
+        description: "Get time-related attributes for an individual entity (occurrence/event). Returns location-in-time data such as start/end dates and temporal relationships. Use for entities in the occurrence quintessential type (193671) that have time-based structure.",
         inputSchema: {
           type: "object",
           properties: {
@@ -570,7 +875,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_kind_model",
-        description: "Get the semantic model for a kind entity, including properties, relationships, and hierarchical information",
+        description: "Get the semantic model for a kind entity (one that has a 1146 specialization fact). Returns supertype chain, subtypes, defined aspects, and relationships. Use when you know the entity is a kind — otherwise use get_model for auto-detection.",
         inputSchema: {
           type: "object",
           properties: {
@@ -584,7 +889,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_models_classified_as",
-        description: "Get all individual entity models classified under a specific kind (including recursive sub-classifications)",
+        description: "Get all individual models classified under a kind (via 1225), including instances of sub-kinds. The inverse of get_individual_model — given a kind UID, returns all its instances. Use to enumerate concrete entities of a type (e.g., all pumps, all sensors).",
         inputSchema: {
           type: "object",
           properties: {
@@ -598,7 +903,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "pull_model",
-        description: "Execute a Pull specification to fetch an entity with a custom shape. Returns shaped object with _taxonomy field included.",
+        description: "Fetch an entity with a custom-shaped projection defined by a Pull spec. Use when get_model returns too much or too little data and you need specific relation paths traversed. The spec parameter is a nested object describing which relations to follow and what fields to return. The _taxonomy field is always included in results. For standard full models, prefer get_model instead.",
         inputSchema: {
           type: "object",
           properties: {
@@ -616,27 +921,41 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "scaffold_model",
-        description: "Transform a domain object into fact drafts (without persisting). Useful for previewing transformations.",
+        description:
+          "Step 1 of the authoring pipeline: transforms a domain object into fact drafts without persisting. Requires `spec` (PullSpec defining structure) and `payload` (values + entity UIDs). New entities need `_uid` in range 1-99 (temp, resolved at persist). Use `spec._type: [relUid, targetUid]` to set the root classification/specialization fact. KIND CREATION: spec `{ _type: [1146, 730044], name: { _field: \"lh_object_name\" } }` with payload `{ _uid: 1, name: \"note\" }` produces a specialization-of-physical-object draft. INDIVIDUAL CREATION: use `_type: [1225, kindUid]`. Common parent UIDs: 730044 (physical object), 790229 (aspect), 193671 (occurrence). Follow with preview_model then persist_model.",
         inputSchema: {
           type: "object",
           properties: {
-            domainObject: {
+            spec: {
               type: "object",
-              description: "Domain object to scaffold into facts",
+              description:
+                "PullSpec defining the structure. Use _type: [relUid, targetUid] for root fact. Use _field to map payload keys to fact fields.",
+            },
+            payload: {
+              type: "object",
+              description:
+                "Values for the spec. Must include _uid (1-99 for new entities). Keys match _field references in the spec.",
+            },
+            options: {
+              type: "object",
+              description:
+                "Optional. Supports useUidService (boolean), placeholderStart/placeholderEnd (number), rootUid (number).",
             },
           },
-          required: ["domainObject"],
+          required: ["spec", "payload"],
         },
       },
       {
         name: "preview_model",
-        description: "Preview facts that would be created from a semantic model without persisting them",
+        description:
+          "Step 2 of the authoring pipeline: inspect the facts that would be created from model data without persisting. Use after scaffold_model to review the generated triples before committing with persist_model.",
         inputSchema: {
           type: "object",
           properties: {
             modelData: {
               type: "object",
-              description: "Model data to preview",
+              description:
+                "The scaffolded model object to preview (the result from scaffold_model).",
             },
           },
           required: ["modelData"],
@@ -644,13 +963,16 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "persist_model",
-        description: "Persist fact drafts to the database using upsert logic",
+        description:
+          "Step 3 of the authoring pipeline: commit fact drafts to the database using upsert logic. Use after scaffold_model and preview_model to finalize knowledge authoring. This is a write operation — facts become part of the knowledge graph.",
         inputSchema: {
           type: "object",
           properties: {
             factDrafts: {
-              type: "object",
-              description: "Fact drafts to persist",
+              type: "array",
+              items: { type: "object" },
+              description:
+                "Array of fact draft objects to persist (the facts array from scaffold_model output).",
             },
           },
           required: ["factDrafts"],
@@ -659,7 +981,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Kinds tools
       {
         name: "get_kinds",
-        description: "Get a paginated list of kinds with optional sorting and filtering",
+        description: "Browse the taxonomy — returns a paginated list of kind entities (those with 1146 specialization facts). Use sort/filter to find concept UIDs by name when search_text returns too many results. Useful for exploring the ontological structure.",
         inputSchema: {
           type: "object",
           properties: {
@@ -683,7 +1005,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Environment tools
       {
         name: "get_environment",
-        description: "Get environment information for a user and environment UID",
+        description: "Get a user's working-memory environment from the Aperture service. Environments are session-scoped contexts that track a user's current working state. Requires both a userId and an environment UID.",
         inputSchema: {
           type: "object",
           properties: {
@@ -697,6 +1019,104 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
           },
           required: ["userId", "uid"],
+        },
+      },
+      // Query tools
+      {
+        name: "execute_query",
+        description: `Execute a GEL (Gellish Expression Language) query against the knowledge graph.
+
+GEL syntax reference:
+- Core pattern: LH > REL > RH (subject > predicate > object)
+- Entities: UID.TERM (e.g. 101.Pump A) or just UID (e.g. 101)
+- Query unknowns: ? for anonymous, N.? for named placeholders (e.g. 1.?, 2.?)
+- Supertype lineage: ^UID (e.g. ^40043.pump — all supertypes of pump)
+- Subtype cone: vUID (e.g. v40043.pump — all subtypes of pump)
+  - Depth limit: v1.UID (direct only), v1-3.UID (levels 1-3)
+- Boolean: | for statement OR, || for block OR, implicit AND between lines
+- Metadata: @KEY=VALUE prefix (e.g. @INTENTION=question)
+- Nested: LH > REL > (RH1, RH2, RH3) expands to three facts
+- Values: UID.value with unit, "string", 2023-04-15 date, true/false
+
+Query examples:
+  101.Pump A > 1190.has as part > ?          — what parts does Pump A have?
+  ? > 1190.has as part > 201.Impeller        — what has Impeller as part?
+  101 > 1190 > 1.?                           — parts of 101, named as placeholder 1
+  1.? > 5935 > 40043.bearing                 — is placeholder 1 classified as bearing?
+  ^40043.pump                                — supertype hierarchy of pump
+  v1.40043.pump > 1190 > ?                   — parts of direct pump subtypes`,
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: {
+              type: "string",
+              description: "GEL query string",
+            },
+            page: {
+              type: "number",
+              description: "Page number (1-indexed, default: 1)",
+            },
+            pageSize: {
+              type: "number",
+              description: "Results per page (default: 50)",
+            },
+          },
+          required: ["query"],
+        },
+      },
+      {
+        name: "validate_query",
+        description: "Validate GEL query syntax without executing. Use this to check a query for syntax errors before running execute_query. Returns whether the query is valid and any error messages.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: {
+              type: "string",
+              description: "GEL query string to validate",
+            },
+          },
+          required: ["query"],
+        },
+      },
+      // Method tools
+      {
+        name: "list_methods",
+        description: "List all methods available on an entity. Methods are dispatched based on quintessential type and resolved by walking the supertype chain (1146) — most-specific match wins. Methods come in directional pairs (e.g., getParts/getWhole). Always call this before invoke_method to discover available method names and parameter signatures.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid: {
+              type: "number",
+              description: "Entity UID to list methods for",
+            },
+          },
+          required: ["uid"],
+        },
+      },
+      {
+        name: "invoke_method",
+        description: "Invoke a method on an entity. Methods are defined in the knowledge graph itself (not in source code) and discovered via list_methods. Always call list_methods first to verify the method exists and check its parameter signature. Returns the method result or a 422 error with interpreter details if invocation fails.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            entityUid: {
+              type: "number",
+              description: "UID of the entity to invoke the method on",
+            },
+            methodName: {
+              type: "string",
+              description: "Name of the method to invoke",
+            },
+            params: {
+              type: "object",
+              description: "Optional parameters to pass to the method",
+            },
+            collectionUid: {
+              type: "number",
+              description: "Optional collection UID for scoping created facts",
+            },
+          },
+          required: ["entityUid", "methodName"],
         },
       },
       // System tools
@@ -827,7 +1247,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 await client.relateFact(
                   a.lh_object_uid,
                   a.rel_type_uid,
-                  a.rh_object_uid
+                  a.rh_object_uid,
+                  {
+                    partial_definition: a.partial_definition,
+                    full_definition: a.full_definition,
+                    collection_uid: a.collection_uid,
+                    collection_name: a.collection_name,
+                  }
                 ),
                 null,
                 2
@@ -864,6 +1290,34 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                   a.lh_object_uid,
                   a.rel_type_uid
                 ),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "get_all_related_facts":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.getAllRelatedFacts(a.uid),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "get_facts_relating_entities":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.getFactsRelatingEntities(a.uid1, a.uid2),
                 null,
                 2
               ),
@@ -976,7 +1430,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             {
               type: "text",
               text: JSON.stringify(
-                await client.scaffoldModel(a.domainObject),
+                await client.scaffoldModel(a.spec, a.payload, a.options),
                 null,
                 2
               ),
@@ -1031,6 +1485,64 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               type: "text",
               text: JSON.stringify(
                 await client.getEnvironment(a.userId, a.uid),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      // Query tools
+      case "execute_query":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.executeQuery(a.query, {
+                  page: a.page,
+                  pageSize: a.pageSize,
+                }),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "validate_query":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.validateQuery(a.query), null, 2),
+            },
+          ],
+        };
+
+      // Method tools
+      case "list_methods":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.listMethods(a.uid), null, 2),
+            },
+          ],
+        };
+
+      case "invoke_method":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.invokeMethod(
+                  a.entityUid,
+                  a.methodName,
+                  a.params,
+                  a.collectionUid
+                ),
                 null,
                 2
               ),
