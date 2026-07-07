@@ -442,6 +442,8 @@ QUINTESSENTIAL TYPES — six roots that determine method dispatch:
   730044 physical object | 790229 aspect | 193671 occurrence
   160170 role | 2850 relation | 790123 state
 Inferred by walking the 1146/1225 chain. Use get_entity_category to retrieve.
+(get_entity_category additionally reports 'information' (970002 ⊂ aspect) as its
+own category for documents/notes/datasets; it still dispatches as aspect.)
 
 KIND vs INDIVIDUAL: 1146 fact → kind (type/class). 1225 fact → individual (instance). Use get_entity_type to check.
 
@@ -544,7 +546,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_entity_category",
-        description: "Determine which quintessential type an entity belongs to. Returns one of: 'physical object' (730044), 'aspect' (790229), 'occurrence' (193671), 'role' (160170), 'relation' (2850), or 'anything' (no match). Walks the classification/specialization chain to find the root branch. Use to orient yourself before choosing traversal tools.",
+        description: "Determine which quintessential type an entity belongs to. Returns one of: 'physical object' (730044), 'aspect' (790229), 'information' (970002, a refinement of aspect — documents/notes/datasets), 'occurrence' (193671), 'role' (160170), 'relation' (2850), 'state' (790123), or 'anything' (no match). Walks the classification/specialization chain to find the root branch. Note: 'information' and 'role' are both ⊂ aspect but reported as their own category; for method dispatch they still resolve as aspect. Use to orient yourself before choosing traversal tools.",
         inputSchema: {
           type: "object",
           properties: {
