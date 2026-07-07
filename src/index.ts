@@ -1035,6 +1035,9 @@ GEL syntax reference:
 - Supertype lineage: ^UID (e.g. ^40043.pump — all supertypes of pump)
 - Subtype cone: vUID (e.g. v40043.pump — all subtypes of pump)
   - Depth limit: v1.UID (direct only), v1-3.UID (levels 1-3)
+- Exact match: =UID (e.g. 101 > =4800 > ? — relation 4800 only, NO subtype
+  expansion; by default every concrete UID also matches its subtype cone).
+  Valid in any position; essential when results feed a destructive step.
 - Boolean: | for statement OR, || for block OR, implicit AND between lines
 - Metadata: @KEY=VALUE prefix (e.g. @INTENTION=question)
 - Nested: LH > REL > (RH1, RH2, RH3) expands to three facts
