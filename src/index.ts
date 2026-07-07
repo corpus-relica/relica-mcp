@@ -270,7 +270,7 @@ class RelicaAPIClient {
 
   async getFactsRelatingEntities(uid1: number, uid2: number) {
     await this.ensureAuthenticated();
-    const response = await this.client.get("/fact/relating-entities", {
+    const response = await this.client.get("/fact/between", {
       params: { uid1, uid2 },
     });
     return response.data;
@@ -442,12 +442,14 @@ QUINTESSENTIAL TYPES — six roots that determine method dispatch:
   730044 physical object | 790229 aspect | 193671 occurrence
   160170 role | 2850 relation | 790123 state
 Inferred by walking the 1146/1225 chain. Use get_entity_category to retrieve.
+(get_entity_category additionally reports 'information' (970002 ⊂ aspect) as its
+own category for documents/notes/datasets; it still dispatches as aspect.)
 
 KIND vs INDIVIDUAL: 1146 fact → kind (type/class). 1225 fact → individual (instance). Use get_entity_type to check.
 
 KEY PREDICATES: 1146 specialization (kind→parent) | 1225 classification (individual→kind) | 1727 aspect possession (entity→aspect)
 
-TRAVERSAL PATTERN: search_text (find UIDs) → get_entity_category (quintessential type) → get_model (full structure) → list_methods / invoke_method (computed properties). Use get_specialization_hierarchy to walk the taxonomy. Use get_all_related_facts to see every fact an entity participates in (as subject or object) — the broadest view of an entity's connections. Use get_facts_relating_entities to find all facts connecting two specific entities.
+TRAVERSAL PATTERN: search_text (find UIDs) → get_entity_category (quintessential type) → get_model (full structure) → list_methods / invoke_method (computed properties). Use get_specialization_hierarchy to walk the taxonomy. Use get_all_related_facts to see an entity's ontological/instance-model facts (as subject or object) — lateral relations only; taxonomic 1146 facts are excluded by design, so taxonomy-only entities return an empty list (use the taxonomy tools for the spine). Use get_facts_relating_entities to find all facts connecting two specific entities.
 
 SELF-DESCRIBING: The graph describes itself. When uncertain what a UID means, look it up with search_by_uid or get_model.
 
@@ -544,7 +546,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_entity_category",
-        description: "Determine which quintessential type an entity belongs to. Returns one of: 'physical object' (730044), 'aspect' (790229), 'occurrence' (193671), 'role' (160170), 'relation' (2850), or 'anything' (no match). Walks the classification/specialization chain to find the root branch. Use to orient yourself before choosing traversal tools.",
+        description: "Determine which quintessential type an entity belongs to. Returns one of: 'physical object' (730044), 'aspect' (790229), 'information' (970002, a refinement of aspect — documents/notes/datasets), 'occurrence' (193671), 'role' (160170), 'relation' (2850), 'state' (790123), or 'anything' (no match). Walks the classification/specialization chain to find the root branch. Note: 'information' and 'role' are both ⊂ aspect but reported as their own category; for method dispatch they still resolve as aspect. Use to orient yourself before choosing traversal tools.",
         inputSchema: {
           type: "object",
           properties: {
@@ -677,7 +679,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_all_related_facts",
-        description: "Retrieve every fact where an entity participates, as either subject (LH) or object (RH). Use this to get a complete picture of an entity's relationships across all relation types. Returns the full set of facts mentioning the entity. For facts filtered by a specific relation type, use get_related_subtypes_cone instead.",
+        description: "Retrieve the ontological/instance-model facts where an entity participates, as either subject (LH) or object (RH) — classifications, aspects, involvements, and other lateral relations. NOTE: taxonomic facts (1146 specialization and its subtypes) are excluded by design, since an entity may have very many direct subtypes; an entity whose only facts are specializations will return an empty list here even though it exists. Use get_specialization_hierarchy for the supertype chain and get_subtypes / get_subtypes_cone for subtypes. For facts filtered by a specific relation type, use get_related_subtypes_cone instead.",
         inputSchema: {
           type: "object",
           properties: {
