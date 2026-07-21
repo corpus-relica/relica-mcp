@@ -408,6 +408,12 @@ class RelicaAPIClient {
     return response.data;
   }
 
+  async listAllMethods() {
+    await this.ensureAuthenticated();
+    const response = await this.client.get("/method/all");
+    return response.data;
+  }
+
   // Environment operations
   async getEnvironment(userId: number, uid: number) {
     await this.ensureAuthenticated();
@@ -1099,6 +1105,14 @@ Query examples:
         },
       },
       {
+        name: "list_all_methods",
+        description: "List all registered method definitions across the entire knowledge graph. Unlike list_methods (which shows methods available on a specific entity), this returns the full global registry of every method definition. Use to discover what methods exist before targeting a specific entity. Each entry includes the method's uid, name, fullDefinition, and the kind it mounts on (mountKindUid, mountKindName).",
+        inputSchema: {
+          type: "object",
+          properties: {},
+        },
+      },
+      {
         name: "invoke_method",
         description: "Invoke a method on an entity. Methods are defined in the knowledge graph itself (not in source code) and discovered via list_methods. Always call list_methods first to verify the method exists and check its parameter signature. Returns the method result or a 422 error with interpreter details if invocation fails.",
         inputSchema: {
@@ -1532,6 +1546,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             {
               type: "text",
               text: JSON.stringify(await client.listMethods(a.uid), null, 2),
+            },
+          ],
+        };
+
+      case "list_all_methods":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.listAllMethods(), null, 2),
             },
           ],
         };
