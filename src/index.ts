@@ -7,6 +7,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import axios, { AxiosInstance } from "axios";
+import { readFileSync } from "node:fs";
 import {
   buildHybridSearchParams,
   SearchTextOptions,
@@ -432,11 +433,16 @@ class RelicaAPIClient {
   }
 }
 
+// Reported to clients; read from package.json (one level above dist/) so it can't drift
+const { version } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8")
+);
+
 // MCP Server
 const server = new Server(
   {
     name: "relica-mcp",
-    version: "1.0.0",
+    version,
   },
   {
     capabilities: {
