@@ -6,7 +6,7 @@ Model Context Protocol (MCP) server for Systema Relica API, providing Claude wit
 
 This MCP exposes your Relica API as tools that Claude can use:
 
-- **Search**: Text search and UID lookup across entities
+- **Search**: Ranked, typo-tolerant name search (one hit per thing) and UID lookup
 - **Entity Operations**: Resolve, delete, get hierarchies and classifications
 - **Fact Operations**: Create/delete relationships, query fact triples, manage classifications
 - **Model Operations**: Pull/push semantic models, scaffold domain objects, persist facts
@@ -75,7 +75,7 @@ Add to Cline MCP settings:
 ## Available Tools
 
 ### Search
-- `search_text`: Search entities by text with pagination
+- `search_text`: Ranked, typo-tolerant search by any name (synonyms, codes, symbols included), one hit per thing with its nature, category, definition and parents. Narrow with `kindUID` (kinds), `individualsOf` (individuals) or `collectionUID`; find values such as colours or units with `valuesOf` (e.g. `1733` for units). `limit` defaults to 10, max 100
 - `search_by_uid`: Look up specific entity by UID
 
 ### Entity Operations
@@ -122,6 +122,9 @@ Once configured, Claude can use these tools naturally:
 User: "Search for all entities related to meetings"
 Claude: [uses search_text with "meeting"]
 
+User: "Which unit is 'm'?"
+Claude: [uses search_text with "m", valuesOf: 1733]
+
 User: "Show me the semantic model for entity 1000000022"
 Claude: [uses get_model with uid: 1000000022]
 
@@ -137,6 +140,14 @@ npm run dev
 
 # Build
 npm run build
+
+# Unit tests
+npm test
+
+# Live tests against a running Portal (read-only; each auth mode runs
+# only if its credentials are set: RELICA_EMAIL + RELICA_PASSWORD,
+# RELICA_API_TOKEN; RELICA_BASE_URL defaults to http://localhost:2204)
+npm run test:live
 
 # Run directly
 npm start

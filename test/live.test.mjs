@@ -1,0 +1,170 @@
+// Live tests against a running Portal (npm run test:live). Each auth mode
+// runs only when its credentials are in the environment:
+//   sign-in:   RELICA_EMAIL + RELICA_PASSWORD
+//   API token: RELICA_API_TOKEN
+// RELICA_BASE_URL defaults to http://localhost:2204. Read-only: nothing is written.
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const SERVER = fileURLToPath(new URL("../dist/index.js", import.meta.url));
+const BASE_URL = process.env.RELICA_BASE_URL || "http://localhost:2204";
+
+const MODES = [
+  {
+    name: "sign-in",
+    env: { RELICA_EMAIL: process.env.RELICA_EMAIL, RELICA_PASSWORD: process.env.RELICA_PASSWORD },
+    skip: !(process.env.RELICA_EMAIL && process.env.RELICA_PASSWORD) &&
+      "set RELICA_EMAIL and RELICA_PASSWORD",
+  },
+  {
+    name: "API token",
+    env: { RELICA_API_TOKEN: process.env.RELICA_API_TOKEN },
+    skip: !process.env.RELICA_API_TOKEN && "set RELICA_API_TOKEN",
+  },
+];
+
+/** The MCP server on stdio, with only one auth mode's credentials. */
+function startServer(authEnv) {
+  const env = { ...process.env, RELICA_BASE_URL: BASE_URL };
+  for (const key of ["RELICA_EMAIL", "RELICA_PASSWORD", "RELICA_API_TOKEN"]) delete env[key];
+  Object.assign(env, authEnv);
+
+  const child = spawn("node", [SERVER], { env, stdio: ["pipe", "pipe", "ignore"] });
+  const waiting = new Map();
+  let nextId = 0;
+  let buffer = "";
+  child.stdout.on("data", (chunk) => {
+    buffer += chunk;
+    let newline;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (!line) continue;
+      const message = JSON.parse(line);
+      waiting.get(message.id)?.(message);
+      waiting.delete(message.id);
+    }
+  });
+
+  const rpc = (method, params) =>
+    new Promise((resolve) => {
+      const id = ++nextId;
+      waiting.set(id, resolve);
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+
+  return {
+    init: () =>
+      rpc("initialize", {
+        protocolVersion: "2024-11-05",
+        capabilities: {},
+        clientInfo: { name: "relica-mcp-live-test", version: "0" },
+      }),
+    /** A tool's answer: `{ isError, text, json }` (json when the text parses). */
+    call: async (name, args) => {
+      const { result } = await rpc("tools/call", { name, arguments: args });
+      const text = result.content[0].text;
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch {}
+      return { isError: !!result.isError, text, json };
+    },
+    stop: () => child.kill(),
+  };
+}
+
+for (const mode of MODES) {
+  describe(`live (${mode.name})`, { skip: mode.skip }, () => {
+    let server;
+    const search = async (args) => {
+      const answer = await server.call("search_text", args);
+      assert.equal(answer.isError, false, answer.text);
+      return answer.json.hits;
+    };
+
+    before(async () => {
+      server = startServer(mode.env);
+      await server.init();
+    });
+    after(() => server?.stop());
+
+    it("finds temperature despite a typo", async () => {
+      const hits = await search({ searchTerm: "tempreature" });
+      assert.ok(hits.some((h) => h.name === "temperature"), JSON.stringify(hits.map((h) => h.name)));
+    });
+
+    it("matches a synonym and says so", async () => {
+      const hits = await search({ searchTerm: "physical thing" });
+      const hit = hits.find((h) => h.uid === 730044);
+      assert.ok(hit, "physical object (730044) found via its synonym");
+      assert.equal(hit.matchedVia, 1981);
+    });
+
+    it("gives homonyms one hit each, told apart by parents", async () => {
+      const tables = (await search({ searchTerm: "table" })).filter(
+        (h) => h.name === "table" && h.nature === "kind"
+      );
+      assert.ok(tables.length >= 2, `expected several 'table' kinds, got ${tables.length}`);
+      const parents = new Set(tables.map((h) => h.parents.map((p) => p.uid).join(",")));
+      assert.equal(parents.size, tables.length);
+    });
+
+    it("hides values unless valuesOf names their kind", async () => {
+      const hidden = await search({ searchTerm: "blue" });
+      assert.ok(!hidden.some((h) => h.nature === "qualification"));
+      const colours = await search({ searchTerm: "blue", valuesOf: 550003 });
+      assert.ok(colours.some((h) => h.name === "blue" && h.nature === "qualification"));
+    });
+
+    it("finds units of measure through valuesOf 1733", async () => {
+      const hits = await search({ searchTerm: "m", valuesOf: 1733 });
+      const metre = hits.find((h) => h.name === "m");
+      assert.ok(metre, JSON.stringify(hits.map((h) => h.name)));
+      assert.ok(metre.parents.some((p) => p.via === 1726));
+    });
+
+    it("kindUID gives kinds only, individualsOf individuals only", async () => {
+      const kinds = await search({ searchTerm: "car", kindUID: 730044 });
+      assert.ok(kinds.length > 0);
+      assert.ok(kinds.every((h) => h.nature === "kind"));
+      const individuals = await search({ searchTerm: "car", individualsOf: 730044 });
+      assert.ok(individuals.length > 0);
+      assert.ok(individuals.every((h) => h.nature === "individual"));
+    });
+
+    it("narrows to a collection the caller can see", async () => {
+      const lookup = await server.call("search_by_uid", { uid: "730044" });
+      assert.equal(lookup.isError, false, lookup.text);
+      const collectionUID = lookup.json.entity.facts[0].collection_uid;
+      const hits = await search({ searchTerm: "physical object", collectionUID });
+      assert.ok(hits.some((h) => h.uid === 730044));
+    });
+
+    it("reports a collection the caller can't see as an error", async () => {
+      const answer = await server.call("search_text", {
+        searchTerm: "car",
+        collectionUID: 999999999,
+      });
+      assert.equal(answer.isError, true);
+      assert.match(answer.text, /not one of your collections/);
+    });
+
+    it("reports bad params as errors", async () => {
+      const both = await server.call("search_text", { searchTerm: "car", kindUID: 1, individualsOf: 2 });
+      assert.equal(both.isError, true);
+      const valuesOf = await server.call("search_text", { searchTerm: "car", valuesOf: -1 });
+      assert.equal(valuesOf.isError, true, valuesOf.text);
+    });
+
+    it("drops sources and keeps the default limit small", async (t) => {
+      const answer = await server.call("search_text", { searchTerm: "pump" });
+      const hits = answer.json.hits;
+      assert.ok(hits.length > 0 && hits.length <= 10);
+      assert.ok(hits.every((h) => !("sources" in h) && typeof h.score === "number"));
+      t.diagnostic(`${hits.length} hits, ${answer.text.length} chars, ~${Math.round(answer.text.length / hits.length)} chars per hit`);
+    });
+  });
+}

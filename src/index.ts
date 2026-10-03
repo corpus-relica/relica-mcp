@@ -7,6 +7,12 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import axios, { AxiosInstance } from "axios";
+import {
+  buildHybridSearchParams,
+  SearchTextOptions,
+  toSearchResult,
+  unwrapPortal,
+} from "./search.js";
 
 // Configuration interface
 interface RelicaConfig {
@@ -142,17 +148,13 @@ class RelicaAPIClient {
   }
 
   // Search operations
-  async searchText(searchTerm: string, options?: {
-    collectionUID?: number;
-    page?: number;
-    pageSize?: number;
-    filter?: string;
-  }) {
+  async searchText(searchTerm: string, options?: SearchTextOptions) {
+    const params = buildHybridSearchParams(searchTerm, options);
     await this.ensureAuthenticated();
-    const response = await this.client.get("/generalSearch/text", {
-      params: { searchTerm, ...options },
+    const response = await this.client.get("/generalSearch/hybrid", {
+      params,
     });
-    return response.data;
+    return toSearchResult(unwrapPortal(response.data));
   }
 
   async searchByUID(uid: string) {
@@ -160,7 +162,7 @@ class RelicaAPIClient {
     const response = await this.client.get("/generalSearch/uid", {
       params: { uid },
     });
-    return response.data;
+    return unwrapPortal(response.data);
   }
 
   // Entity operations
@@ -447,15 +449,13 @@ STRUCTURE: Kind hierarchy (taxonomic spine) via relation 1146 (specialization). 
 QUINTESSENTIAL TYPES — six roots that determine method dispatch:
   730044 physical object | 790229 aspect | 193671 occurrence
   160170 role | 2850 relation | 790123 state
-Inferred by walking the 1146/1225 chain. Use get_entity_category to retrieve.
-(get_entity_category additionally reports 'information' (970002 ⊂ aspect) as its
-own category for documents/notes/datasets; it still dispatches as aspect.)
+Inferred by walking the 1146/1225 chain. Use get_entity_category to retrieve ('information' 970002 is reported separately but dispatches as aspect).
 
 KIND vs INDIVIDUAL: 1146 fact → kind (type/class). 1225 fact → individual (instance). Use get_entity_type to check.
 
 KEY PREDICATES: 1146 specialization (kind→parent) | 1225 classification (individual→kind) | 1727 aspect possession (entity→aspect)
 
-TRAVERSAL PATTERN: search_text (find UIDs) → get_entity_category (quintessential type) → get_model (full structure) → list_methods / invoke_method (computed properties). Use get_specialization_hierarchy to walk the taxonomy. Use get_all_related_facts to see an entity's ontological/instance-model facts (as subject or object) — lateral relations only; taxonomic 1146 facts are excluded by design, so taxonomy-only entities return an empty list (use the taxonomy tools for the spine). Use get_facts_relating_entities to find all facts connecting two specific entities.
+TRAVERSAL PATTERN: search_text (find UIDs; one ranked hit per thing with nature, category, parents; values like colours/units only via valuesOf) → get_entity_category (quintessential type) → get_model (full structure) → list_methods / invoke_method (computed properties). get_specialization_hierarchy walks the taxonomy. get_all_related_facts gives an entity's lateral facts (1146 excluded; taxonomy-only entities return []). get_facts_relating_entities connects two entities.
 
 SELF-DESCRIBING: The graph describes itself. When uncertain what a UID means, look it up with search_by_uid or get_model.
 
@@ -482,25 +482,33 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Search tools
       {
         name: "search_text",
-        description: "Search entities by name or phrase. Start here when you have a term but no UID. Returns partial matches across kinds and individuals. Use collectionUID to scope results to a specific domain.",
+        description: "Find things by name. Start here when you have a term but no UID. Ranked, typo-tolerant search over every name a thing has (own name, synonym, abbreviation, code, symbol). Answers one hit per thing, best first: {hits: [{uid, name, matchedName, matchedVia, score, nature, category, definition, parents}]}.\n- matchedName/matchedVia: the name that matched and the relation carrying it (1146/1225/1726 own name, 1981 synonym, 5523 symbol).\n- nature: kind | individual | qualification (a value) | anything. category: quintessential type.\n- parents: a kind's supertypes (via 1146), an individual's kind (1225), a value's kind (1726). Use them to tell homonyms apart ('table': list, symbol or artefact).\n- definition: partial definition, \"\" if none.\nVALUES ARE HIDDEN: qualitative and quantitative values (colours, units, currencies) never appear unless valuesOf names the kind they qualify or quantify, e.g. 'blue' with valuesOf 550003 (colour); units with valuesOf 1733 (scale).\nNumbers match only by their exact name; dates, points and periods in time never match.\nScope is your collections; collectionUID narrows matching to one. kindUID gives kinds only; use individualsOf for instances (e.g. someone's car).",
         inputSchema: {
           type: "object",
           properties: {
             searchTerm: {
               type: "string",
-              description: "Text to search for",
+              description: "Any name of the thing: its own name, a synonym, abbreviation, code or symbol. Typos are tolerated.",
+            },
+            limit: {
+              type: "integer",
+              description: "How many hits, best first (default 10, max 100)",
+            },
+            kindUID: {
+              type: "integer",
+              description: "Only this kind and its subtypes (kinds, not individuals), e.g. 730044 physical object. Not with individualsOf.",
+            },
+            individualsOf: {
+              type: "integer",
+              description: "Only individuals classified under this kind or its subtypes. Not with kindUID.",
+            },
+            valuesOf: {
+              type: "integer",
+              description: "Search the values of this kind and its subtypes (values are hidden otherwise), e.g. 1733 for units of measure",
             },
             collectionUID: {
-              type: "number",
-              description: "Optional: Collection UID to search within",
-            },
-            page: {
-              type: "number",
-              description: "Page number for pagination",
-            },
-            pageSize: {
-              type: "number",
-              description: "Number of results per page",
+              type: "integer",
+              description: "Only names stored in this collection match (global/library names drop out). Must be one of your collections, or the call errors.",
             },
           },
           required: ["searchTerm"],
@@ -1166,9 +1174,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               type: "text",
               text: JSON.stringify(
                 await client.searchText(a.searchTerm, {
+                  limit: a.limit,
+                  kindUID: a.kindUID,
+                  individualsOf: a.individualsOf,
+                  valuesOf: a.valuesOf,
                   collectionUID: a.collectionUID,
-                  page: a.page,
-                  pageSize: a.pageSize,
                 }),
                 null,
                 2
