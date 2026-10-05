@@ -14,6 +14,7 @@ import {
   toSearchResult,
   unwrapPortal,
 } from "./search.js";
+import { buildPreviewBody, describeModelType, MODEL_TYPES } from "./modelling.js";
 
 // Configuration interface
 interface RelicaConfig {
@@ -260,7 +261,7 @@ class RelicaAPIClient {
     const response = await this.client.post("/fact/submit-batch", {
       facts,
     });
-    return response.data;
+    return unwrapPortal(response.data);
   }
 
   async getAllRelatedFacts(uid: number) {
@@ -345,12 +346,11 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async previewModel(modelData: any) {
+  async previewModel(modelType: unknown, payload: unknown) {
+    const body = buildPreviewBody(modelType, payload);
     await this.ensureAuthenticated();
-    const response = await this.client.post("/model/preview", {
-      model: modelData,
-    });
-    return response.data;
+    const response = await this.client.post("/model/preview", body);
+    return unwrapPortal(response.data);
   }
 
   async persistModel(factDrafts: any[]) {
@@ -732,7 +732,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "submit_fact_batch",
         description:
-          "Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: 101, rel_type_uid: 1225, rh_object_uid: 730044 }, { lh_object_uid: 102, rel_type_uid: 1146, rh_object_uid: 730044 }].",
+          "Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: 101, rel_type_uid: 1225, rh_object_uid: 730044 }, { lh_object_uid: 102, rel_type_uid: 1146, rh_object_uid: 730044 }]. UIDs 1-100 are temporary: each becomes one new UID across the batch. To write a preview_model preview, pass its facts as-is.",
         inputSchema: {
           type: "object",
           properties: {
@@ -944,7 +944,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "scaffold_model",
         description:
-          "Step 1 of the authoring pipeline: transforms a domain object into fact drafts without persisting. Requires `spec` (PullSpec defining structure) and `payload` (values + entity UIDs). New entities need `_uid` in range 1-99 (temp, resolved at persist). Use `spec._type: [relUid, targetUid]` to set the root classification/specialization fact. KIND CREATION: spec `{ _type: [1146, 730044], name: { _field: \"lh_object_name\" } }` with payload `{ _uid: 1, name: \"note\" }` produces a specialization-of-physical-object draft. INDIVIDUAL CREATION: use `_type: [1225, kindUid]`. Common parent UIDs: 730044 (physical object), 790229 (aspect), 193671 (occurrence). Follow with preview_model then persist_model.",
+          "Step 1 of the raw-draft path (for typed modelling forms use preview_model instead): transforms a domain object into fact drafts without persisting. Requires `spec` (PullSpec defining structure) and `payload` (values + entity UIDs). New entities need `_uid` in range 1-99 (temp, resolved at persist). Use `spec._type: [relUid, targetUid]` to set the root classification/specialization fact. KIND CREATION: spec `{ _type: [1146, 730044], name: { _field: \"lh_object_name\" } }` with payload `{ _uid: 1, name: \"note\" }` produces a specialization-of-physical-object draft. INDIVIDUAL CREATION: use `_type: [1225, kindUid]`. Common parent UIDs: 730044 (physical object), 790229 (aspect), 193671 (occurrence). Commit the drafts with persist_model.",
         inputSchema: {
           type: "object",
           properties: {
@@ -968,25 +968,51 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
-        name: "preview_model",
+        name: "describe_model_type",
         description:
-          "Step 2 of the authoring pipeline: inspect the facts that would be created from model data without persisting. Use after scaffold_model to review the generated triples before committing with persist_model.",
+          "Shapes of the modelling form payloads preview_model takes. Without modelType: every type with a one-line summary (define a kind of physical object, classify an individual, add a name, relate two things...). With modelType: its JSON Schema plus a description of what the form makes and what each field means. Call before building a preview_model payload.",
         inputSchema: {
           type: "object",
           properties: {
-            modelData: {
-              type: "object",
-              description:
-                "The scaffolded model object to preview (the result from scaffold_model).",
+            modelType: {
+              type: "string",
+              enum: MODEL_TYPES,
+              description: "The payload type to describe; omit to list them all.",
             },
           },
-          required: ["modelData"],
+        },
+      },
+      {
+        name: "preview_model",
+        description:
+          "Preview what a modelling form payload would write, without writing anything. Takes a modelType and its payload, the typed shapes Viewfinder's modelling forms send. Get the shape and field meanings from describe_model_type first: Clarity2 refuses a payload that doesn't match its schema, naming each bad field.\n" +
+          "Answers {modelType, facts, validation, factCheck}:\n" +
+          "- facts: the rows that would be written.\n" +
+          "- validation: Clarity2's errors and warnings, e.g. 'Pick the relation.'; errors block the write and leave facts empty.\n" +
+          "- factCheck: Archivist's dry run, only once validation passes (status checked | unavailable); rejected rows carry reasons.\n" +
+          "PAYLOADS: every payload needs meta: {collection: {uid, name}}, the collection the facts go to (list yours with get_entity_collections). New things take temp UIDs 1-100; a UID of 0 is a pick left empty. Refer to existing things by UID; their names come from the graph.\n" +
+          "TO WRITE: pass the preview's facts as-is to submit_fact_batch, which resolves the temp UIDs. scaffold_model / persist_model are a separate raw-draft path.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            modelType: {
+              type: "string",
+              enum: MODEL_TYPES,
+              description: "Which form payload this is.",
+            },
+            payload: {
+              type: "object",
+              description:
+                "The payload for modelType, as describe_model_type gives it (modelType inside it may be omitted).",
+            },
+          },
+          required: ["modelType", "payload"],
         },
       },
       {
         name: "persist_model",
         description:
-          "Step 3 of the authoring pipeline: commit fact drafts to the database using upsert logic. Use after scaffold_model and preview_model to finalize knowledge authoring. This is a write operation — facts become part of the knowledge graph.",
+          "Step 2 of the raw-draft path: commit scaffold_model's fact drafts using upsert logic. This is a write operation — facts become part of the knowledge graph. To write a preview_model preview, use submit_fact_batch instead.",
         inputSchema: {
           type: "object",
           properties: {
@@ -994,7 +1020,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               type: "array",
               items: { type: "object" },
               description:
-                "Array of fact draft objects to persist (the facts array from scaffold_model output).",
+                "Array of fact draft objects to persist (the facts array from scaffold_model output, not preview_model's).",
             },
           },
           required: ["factDrafts"],
@@ -1478,7 +1504,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [
             {
               type: "text",
-              text: JSON.stringify(await client.previewModel(a.modelData), null, 2),
+              text: JSON.stringify(
+                await client.previewModel(a.modelType, a.payload),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "describe_model_type":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(describeModelType(a.modelType), null, 2),
             },
           ],
         };

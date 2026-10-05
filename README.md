@@ -90,7 +90,7 @@ Add to Cline MCP settings:
 - `relate_fact`: Create relationship between two entities (semantic triple)
 - `unrelate_fact`: Delete relationship between entities
 - `get_related_subtypes_cone`: Get facts within relation type's subtype cone
-- `submit_fact_batch`: Persist batch of facts
+- `submit_fact_batch`: Persist batch of facts (temp UIDs 1-100 become new UIDs; also writes a `preview_model` preview)
 - `get_subtypes`: Get direct subtype relationships
 - `get_subtypes_cone`: Get complete subtype hierarchy
 
@@ -101,9 +101,17 @@ Add to Cline MCP settings:
 - `get_kind_model`: Get model for kind (type) entity
 - `get_models_classified_as`: Get all models classified under a kind
 - `pull_model`: Execute Pull spec to fetch entity with custom shape
+
+### Modelling (typed form payloads)
+- `describe_model_type`: List the 18 form payload types, or give one type's JSON Schema and field meanings
+- `preview_model`: Preview the facts a form payload (`modelType` + `payload`) would write, with Clarity2's validation and Archivist's dry-run fact check; nothing is written
+- To write a preview, pass its `facts` to `submit_fact_batch`
+
+Every payload needs `meta.collection: {uid, name}`, the collection its facts go to.
+
+### Raw drafts
 - `scaffold_model`: Transform domain object to fact drafts
-- `preview_model`: Preview facts without persisting
-- `persist_model`: Persist fact drafts to database
+- `persist_model`: Persist fact drafts to database (upsert)
 
 ### Kinds
 - `get_kinds`: Get paginated list of kinds with sorting/filtering
@@ -148,6 +156,12 @@ npm test
 # only if its credentials are set: RELICA_EMAIL + RELICA_PASSWORD,
 # RELICA_API_TOKEN; RELICA_BASE_URL defaults to http://localhost:2204)
 npm run test:live
+
+# Regenerate src/modelling-schemas.ts (the payload shapes preview_model and
+# describe_model_type use) from systema-relica's MODELLING_PAYLOAD_SCHEMAS.
+# Build @relica/types there first; the checkout defaults to ../systema-relica
+# (or pass a path, or set SYSTEMA_RELICA_DIR).
+npm run gen:schemas
 
 # Run directly
 npm start

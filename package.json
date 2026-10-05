@@ -11,8 +11,9 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "start": "node dist/index.js",
-    "test": "npm run build && node --test --test-concurrency=1 test/search.test.mjs",
-    "test:live": "npm run build && node --test --test-concurrency=1 test/live.test.mjs"
+    "test": "npm run build && node --test --test-concurrency=1 test/search.test.mjs test/modelling.test.mjs",
+    "test:live": "npm run build && node --test --test-concurrency=1 test/live.test.mjs",
+    "gen:schemas": "node scripts/gen-modelling-schemas.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.4",

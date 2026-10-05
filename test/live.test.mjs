@@ -166,5 +166,56 @@ for (const mode of MODES) {
       assert.ok(hits.every((h) => !("sources" in h) && typeof h.score === "number"));
       t.diagnostic(`${hits.length} hits, ${answer.text.length} chars, ~${Math.round(answer.text.length / hits.length)} chars per hit`);
     });
+
+    describe("modelling preview", () => {
+      // An extra synonym for physical object (730044): preview only, never submitted.
+      let namePayload;
+      before(async () => {
+        const lookup = await server.call("search_by_uid", { uid: "730044" });
+        assert.equal(lookup.isError, false, lookup.text);
+        const { collection_uid: uid, collection_name: name } = lookup.json.entity.facts[0];
+        namePayload = {
+          thing: 730044,
+          relation: 1981,
+          name: "relica-mcp live test synonym",
+          language: 0,
+          meta: { collection: { uid, name } },
+        };
+      });
+
+      it("describes a payload type", async () => {
+        const answer = await server.call("describe_model_type", { modelType: "name" });
+        assert.equal(answer.isError, false, answer.text);
+        assert.equal(answer.json.schema.properties.modelType.const, "name");
+        assert.ok(answer.json.description.length > 0);
+      });
+
+      it("previews a name payload as facts, validation and a fact check", async () => {
+        const answer = await server.call("preview_model", { modelType: "name", payload: namePayload });
+        assert.equal(answer.isError, false, answer.text);
+        const { facts, validation, factCheck } = answer.json;
+        assert.ok(Array.isArray(facts) && facts.length > 0, answer.text);
+        assert.ok(facts.some((f) => f.lh_object_uid === 730044 && f.rel_type_uid === 1981), answer.text);
+        assert.ok(validation, answer.text);
+        assert.ok(factCheck?.status, answer.text);
+      });
+
+      it("answers validation errors, with no facts, for a payload with empty picks", async () => {
+        const payload = { left: 730044, relation: 0, expression: "", right: 0, meta: namePayload.meta };
+        const answer = await server.call("preview_model", { modelType: "binary-fact", payload });
+        assert.equal(answer.isError, false, answer.text);
+        assert.equal(answer.json.validation.valid, false);
+        assert.ok(answer.json.validation.errors.length > 0, answer.text);
+        assert.deepEqual(answer.json.facts, []);
+      });
+
+      it("reports a payload that doesn't match its schema as an error", async () => {
+        const { thing: _thing, ...missingThing } = namePayload;
+        const answer = await server.call("preview_model", { modelType: "name", payload: missingThing });
+        assert.equal(answer.isError, true, answer.text);
+        assert.match(answer.text, /name payload/);
+        assert.match(answer.text, /thing/);
+      });
+    });
   });
 }
