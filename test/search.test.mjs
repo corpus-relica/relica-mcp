@@ -99,6 +99,14 @@ describe("toSearchResult", () => {
     assert.deepEqual(toSearchResult({ hits: [hit] }), { hits: [kept] });
   });
 
+  it("keeps whether meaning search ran (retrieval)", () => {
+    const hit = { uid: 2, name: "car", score: 1, sources: { vector: 0.53 } };
+    assert.deepEqual(
+      toSearchResult({ hits: [hit], retrieval: { vectors: "used" } }),
+      { hits: [{ uid: 2, name: "car", score: 1 }], retrieval: { vectors: "used" } },
+    );
+  });
+
   it("leaves an answer without hits alone", () => {
     const data = { other: true };
     assert.equal(toSearchResult(data), data);
