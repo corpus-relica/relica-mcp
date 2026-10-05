@@ -22,6 +22,7 @@ make a wrong choice without this?
 - `unrelate_fact` matches by triple (lh_object_uid, rel_type_uid, rh_object_uid), not by fact_uid — deletes oldest match first — *why: if duplicates exist, cleanup removes the original fact instead of the duplicate; entity becomes ungrounded with no API recovery path*
 - Claude Code's `relica` MCP server runs this repo's `dist/index.js` — *why: `npm run build` changes the live tool for the next session, while the current session keeps the old code until restart; test new tool behaviour by driving `dist/index.js` over stdio (as `test/live.test.mjs` does), not through the session's `mcp__relica__*` tools*
 - Neither the server nor `npm run test:live` reads `.env` — *why: credentials must be exported (`RELICA_BASE_URL`, `RELICA_EMAIL`/`RELICA_PASSWORD` or `RELICA_API_TOKEN`) or passed with `node --env-file`; otherwise every live test mode is skipped and the run still passes*
+- Generated data imported by `src/` must be a `.ts` module, not `.json` (as `src/modelling-schemas.ts` is) — *why: with `module: ES2022`, tsc refuses the `with { type: "json" }` import attributes Node's ESM needs, so a `.json` import breaks either the build or the runtime*
 
 ## Glossary
 - GEL (Gellish Expression Language) — *why: the query language for the knowledge graph, uses `LH > REL > RH` (subject > predicate > object) syntax; the execute_query tool embeds a syntax guide inline*
