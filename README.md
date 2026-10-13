@@ -10,6 +10,8 @@ This MCP exposes your Relica API as tools that Claude can use:
 - **Entity Operations**: Resolve, delete, get hierarchies and classifications
 - **Fact Operations**: Create/delete relationships, query fact triples, manage classifications
 - **Model Operations**: Pull/push semantic models, scaffold domain objects, persist facts
+- **Methods**: List an entity's methods, dry-run calls and scripts, commit a reviewed script
+- **Collections**: Create, empty and drop collections you own, a place for experiments
 - **Kinds**: Query and filter entity kinds (types)
 - **Environment**: Retrieve environment information
 
@@ -83,7 +85,7 @@ Add to Cline MCP settings:
 - `get_specialization_hierarchy`: Get taxonomy hierarchy for an entity
 - `get_entity_category`: Get entity category classification
 - `get_entity_type`: Get entity type
-- `get_entity_collections`: List all entity collections
+- `get_entity_collections`: The collections you can see, each marked `isOwned`, `isDefault`, `isPublic` and `writable`
 
 ### Fact Operations
 - `get_classified_facts`: Get classification facts for an entity
@@ -113,6 +115,26 @@ Every payload needs `meta.collection: {uid, name}`, the collection its facts go 
 - `scaffold_model`: Transform domain object to fact drafts
 - `persist_model`: Persist fact drafts to database (upsert)
 
+### Methods
+Methods are defined in the graph. The checked way to write individuals is a script: list the methods, dry-run the script, review it, commit it.
+
+- `list_methods`: The methods an entity offers. A kind is offered its own methods (`create`, `createKind`, `rename` …); `forIndividuals: true` on a kind lists what its individuals are offered (`makePartOf`, `addQualifiedAspect` …). A call on the wrong side is refused
+- `list_all_methods`: Every method definition, with the kind it's mounted on and its side (`wiringType`: `static` for the kind, `instance` for its individuals)
+- `dry_run_method`: What one call would write (`wouldCreate`, `wouldDelete`, `returnMap`, Submit's `validation`); nothing is written
+- `dry_run_script`: Dry-run up to 500 steps `{let?, target, method, args?}` as one run; later steps refer to earlier ones as `$name` / `$name.key`. Answers `ok`, each step's results, the totals, `validation` and, when `ok`, a `key`. A failing step is part of the answer (`ok: false`, `failedStep`), not an error
+- `commit_script`: Run the same steps again with the dry run's `key`, all or nothing. `outcome` is `committed`, `refused` (nothing written; `reason` `failed-step`, `changed` (dry-run again), `invalid`, `timeout` or `busy`) or `uncertain` (check the graph before committing again: a blind retry makes every new thing twice)
+- `invoke_method`: Call one method and write what it does, all or nothing, checked like Submit (a one-step script without the review)
+
+A dry run's new UIDs are burned: the commit mints different ones. `collectionUid` must be your default or a collection you own.
+
+### Collections
+- `create_collection`: A private collection you own
+- `collection_references`: Facts in other collections that use things defined only in this one
+- `empty_collection`: Delete a collection's facts, keep the collection (no reference check)
+- `drop_collection`: Delete a collection and its facts; refused while referenced unless `confirmReferences`
+
+A non-admin may empty or drop only a collection that is owned, not public and not their default. Dropping undoes only what was added in the collection: a rename, a reclassification or a method's `deprecate:` of things outside it stays.
+
 ### Kinds
 - `get_kinds`: Get paginated list of kinds with sorting/filtering
 
@@ -138,6 +160,10 @@ Claude: [uses get_model with uid: 1000000022]
 
 User: "Create a relationship: entity 123 'is classified as' entity 456"
 Claude: [uses relate_fact with lh_object_uid: 123, rel_type_uid: 1225, rh_object_uid: 456]
+
+User: "Make a cart with a wheel as its part, in a scratch collection"
+Claude: [uses create_collection, list_methods with forIndividuals, dry_run_script
+         (create, create, makePartOf with $references), then commit_script with its key]
 ```
 
 ## Development
@@ -149,12 +175,14 @@ npm run dev
 # Build
 npm run build
 
-# Unit tests
+# Unit tests, including the 2KB byte budget for the instructions and every
+# tool description
 npm test
 
-# Live tests against a running Portal (read-only; each auth mode runs
-# only if its credentials are set: RELICA_EMAIL + RELICA_PASSWORD,
-# RELICA_API_TOKEN; RELICA_BASE_URL defaults to http://localhost:2204)
+# Live tests against a running Portal. They write only into an owned
+# collection they create and drop. Each auth mode runs only if its
+# credentials are set: RELICA_EMAIL + RELICA_PASSWORD, RELICA_API_TOKEN;
+# RELICA_BASE_URL defaults to http://localhost:2204
 npm run test:live
 
 # Regenerate src/modelling-schemas.ts (the payload shapes preview_model and
@@ -174,6 +202,8 @@ npm start
 **Connection Refused**: Ensure your Relica API is running on the configured base URL.
 
 **Tool Not Found**: After config changes, restart Claude Desktop/Cline completely.
+
+**Long script commits**: `dry_run_script` and `commit_script` can take up to 120 s on the server. The server sets no HTTP timeout of its own; if your MCP client cuts a tool call off sooner, raise its tool-call timeout. A `commit_script` cut off this way may still have committed: check the graph before committing again.
 
 ## Architecture
 

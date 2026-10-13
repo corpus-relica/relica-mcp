@@ -2,7 +2,8 @@
 // runs only when its credentials are in the environment:
 //   sign-in:   RELICA_EMAIL + RELICA_PASSWORD
 //   API token: RELICA_API_TOKEN
-// RELICA_BASE_URL defaults to http://localhost:2204. Read-only: nothing is written.
+// RELICA_BASE_URL defaults to http://localhost:2204. Nothing is written outside
+// one owned collection that the "method path" block creates and drops.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -215,6 +216,98 @@ for (const mode of MODES) {
         assert.equal(answer.isError, true, answer.text);
         assert.match(answer.text, /name payload/);
         assert.match(answer.text, /thing/);
+      });
+    });
+
+    describe("method path", () => {
+      // Writes only into this owned collection, dropped in after() even when a test fails.
+      let collectionUid;
+      const run = Date.now();
+      const create = (name) => ({ target: 730044, method: "create", args: { name, kindUid: 730044 } });
+      const steps = [
+        { let: "wheel", ...create(`relica-mcp live wheel ${run}`) },
+        { let: "cart", ...create(`relica-mcp live cart ${run}`) },
+        { target: "$wheel", method: "makePartOf", args: { wholeUid: "$cart" } },
+      ];
+      const ok = async (name, args) => {
+        const answer = await server.call(name, args);
+        assert.equal(answer.isError, false, answer.text);
+        return answer.json.data ?? answer.json;
+      };
+
+      before(async () => {
+        ({ uid: collectionUid } = await ok("create_collection", { name: `relica-mcp live test ${run}` }));
+      });
+      after(async () => {
+        if (collectionUid) await server.call("drop_collection", { uid: collectionUid, confirmReferences: true });
+      });
+
+      it("marks a created collection owned, not default, not public", async () => {
+        const collections = await ok("get_entity_collections", {});
+        const made = collections.find((c) => c.uid === collectionUid);
+        assert.ok(made, `collection ${collectionUid} listed`);
+        assert.equal(made.isOwned, true);
+        assert.equal(made.isDefault, false);
+        assert.equal(made.isPublic, false);
+      });
+
+      it("lists a kind's own methods, and its individuals' with forIndividuals", async () => {
+        const own = (await ok("list_methods", { uid: 730044 })).methods.map((m) => m.name);
+        const forIndividuals = (await ok("list_methods", { uid: 730044, forIndividuals: true })).methods.map((m) => m.name);
+        assert.ok(own.includes("create") && !own.includes("makePartOf"), JSON.stringify(own));
+        assert.ok(forIndividuals.includes("makePartOf") && !forIndividuals.includes("create"), JSON.stringify(forIndividuals));
+      });
+
+      it("dry-runs one call, and reports a wrong-side call as an error", async () => {
+        const dry = await ok("dry_run_method", {
+          entityUid: 730044,
+          methodName: "create",
+          params: steps[0].args,
+          collectionUid,
+        });
+        assert.equal(dry.wouldCreate.length, 1);
+        assert.equal(dry.validation.valid, true);
+        const wrongSide = await server.call("dry_run_method", { entityUid: 730044, methodName: "getParts" });
+        assert.equal(wrongSide.isError, true);
+        assert.match(wrongSide.text, /for a kind/);
+      });
+
+      it("answers a failing step as data, not an error", async () => {
+        const dry = await ok("dry_run_script", {
+          steps: [steps[0], { target: 730044, method: "getParts" }],
+          collectionUid,
+        });
+        assert.equal(dry.ok, false);
+        assert.equal(dry.failedStep.index, 1);
+        assert.ok(!dry.key);
+      });
+
+      it("refuses a commit with another script's key, then commits with its own", async () => {
+        const dry = await ok("dry_run_script", { steps, collectionUid });
+        assert.equal(dry.ok, true);
+        assert.equal(dry.validation.valid, true);
+        assert.ok(dry.key);
+        const other = await ok("dry_run_script", { steps: [create(`relica-mcp live other ${run}`)], collectionUid });
+
+        const refused = await ok("commit_script", { steps, collectionUid, key: other.key });
+        assert.equal(refused.outcome, "refused");
+        assert.equal(refused.reason, "changed");
+
+        const committed = await ok("commit_script", { steps, collectionUid, key: dry.key });
+        assert.equal(committed.outcome, "committed", JSON.stringify(committed));
+        assert.equal(committed.created.length, 3);
+        // A dry run's UIDs are burned: the commit mints new ones
+        assert.notEqual(committed.steps[0].values.newEntity, dry.steps[0].values.newEntity);
+      });
+
+      it("empties, then drops, the collection", async () => {
+        const references = await ok("collection_references", { uid: collectionUid });
+        assert.equal(references.count, 0);
+        const emptied = await ok("empty_collection", { uid: collectionUid });
+        assert.ok(emptied.deletedFactCount >= 3, JSON.stringify(emptied));
+        const dropped = await ok("drop_collection", { uid: collectionUid });
+        assert.equal(dropped.deletedCollection.uid, collectionUid);
+        collectionUid = undefined;
       });
     });
   });

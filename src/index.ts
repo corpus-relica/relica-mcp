@@ -15,6 +15,7 @@ import {
   unwrapPortal,
 } from "./search.js";
 import { buildPreviewBody, describeModelType, MODEL_TYPES } from "./modelling.js";
+import { buildCommitBody, buildScriptBody, MAX_SCRIPT_STEPS } from "./methods.js";
 
 // Configuration interface
 interface RelicaConfig {
@@ -205,7 +206,37 @@ class RelicaAPIClient {
   async getEntityCollections() {
     await this.ensureAuthenticated();
     const response = await this.client.get("/retrieveEntity/collections");
-    return response.data;
+    return unwrapPortal(response.data);
+  }
+
+  // Owned collections (#1288); refusals are HTTP 400/403/404/409/422
+  async createCollection(name: string, description?: string) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post("/api/collections", {
+      name,
+      ...(description !== undefined && { description }),
+    });
+    return unwrapPortal(response.data);
+  }
+
+  async getCollectionReferences(uid: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get(`/api/collections/${uid}/references`);
+    return unwrapPortal(response.data);
+  }
+
+  async emptyCollection(uid: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post(`/api/collections/${uid}/empty`);
+    return unwrapPortal(response.data);
+  }
+
+  async dropCollection(uid: number, confirmReferences?: boolean) {
+    await this.ensureAuthenticated();
+    const response = await this.client.delete(`/api/collections/${uid}`, {
+      params: confirmReferences ? { confirmReferences: "true" } : undefined,
+    });
+    return unwrapPortal(response.data);
   }
 
   // Fact operations
@@ -405,10 +436,42 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async listMethods(uid: number) {
+  async dryRunMethod(entityUid: number, methodName: string, params?: Record<string, unknown>, collectionUid?: number) {
     await this.ensureAuthenticated();
-    const response = await this.client.get(`/method/list/${uid}`);
-    return response.data;
+    const response = await this.client.post("/method/dry-run", {
+      entityUid,
+      methodName,
+      ...(params && { params }),
+      ...(collectionUid !== undefined && { collectionUid }),
+    });
+    return unwrapPortal(response.data);
+  }
+
+  // Method scripts: a failing step or a refused commit is data (201), not an error
+  async dryRunScript(steps: unknown, collectionUid?: unknown) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post(
+      "/method/dry-run-script",
+      buildScriptBody(steps, collectionUid)
+    );
+    return unwrapPortal(response.data);
+  }
+
+  async commitScript(steps: unknown, collectionUid: unknown, key: unknown) {
+    await this.ensureAuthenticated();
+    const response = await this.client.post(
+      "/method/commit-script",
+      buildCommitBody(steps, collectionUid, key)
+    );
+    return unwrapPortal(response.data);
+  }
+
+  async listMethods(uid: number, forIndividuals?: boolean) {
+    await this.ensureAuthenticated();
+    const response = await this.client.get(`/method/list/${uid}`, {
+      params: forIndividuals ? { forIndividuals: "true" } : undefined,
+    });
+    return unwrapPortal(response.data);
   }
 
   async listAllMethods() {
@@ -433,6 +496,36 @@ class RelicaAPIClient {
   }
 }
 
+// A script's steps, as Portal's MethodScriptStepSchema takes them
+const SCRIPT_STEPS_SCHEMA = {
+  type: "array",
+  minItems: 1,
+  maxItems: MAX_SCRIPT_STEPS,
+  description: "Method calls, run in order",
+  items: {
+    type: "object",
+    properties: {
+      let: {
+        type: "string",
+        description: "Optional name for this step's return values, read by later steps as $name / $name.key",
+      },
+      target: {
+        type: ["integer", "string"],
+        description: "UID of the entity to call the method on, or a reference: $name or $name.key",
+      },
+      method: {
+        type: "string",
+        description: "Method name (from list_methods)",
+      },
+      args: {
+        type: "object",
+        description: "Optional arguments by param name; a value may be a reference ($name, $name.key; $$ for a literal $)",
+      },
+    },
+    required: ["target", "method"],
+  },
+};
+
 // Reported to clients; read from package.json (one level above dist/) so it can't drift
 const { version } = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8")
@@ -455,17 +548,19 @@ STRUCTURE: Kind hierarchy (taxonomic spine) via relation 1146 (specialization). 
 QUINTESSENTIAL TYPES — six roots that determine method dispatch:
   730044 physical object | 790229 aspect | 193671 occurrence
   160170 role | 2850 relation | 790123 state
-Inferred by walking the 1146/1225 chain. Use get_entity_category to retrieve ('information' 970002 is reported separately but dispatches as aspect).
+Inferred via the 1146/1225 chain; get_entity_category retrieves it ('information' 970002 is reported separately but dispatches as aspect).
 
 KIND vs INDIVIDUAL: 1146 fact → kind (type/class). 1225 fact → individual (instance). Use get_entity_type to check.
 
 KEY PREDICATES: 1146 specialization (kind→parent) | 1225 classification (individual→kind) | 1727 aspect possession (entity→aspect)
 
-TRAVERSAL PATTERN: search_text (find UIDs; one ranked hit per thing with nature, category, parents; values like colours/units only via valuesOf) → get_entity_category (quintessential type) → get_model (full structure) → list_methods / invoke_method (computed properties). get_specialization_hierarchy walks the taxonomy. get_all_related_facts gives an entity's lateral facts (1146 excluded; taxonomy-only entities return []). get_facts_relating_entities connects two entities.
+TRAVERSAL PATTERN: search_text (find UIDs; one ranked hit per thing with nature, category, parents; values like colours/units only via valuesOf) → get_entity_category (quintessential type) → get_model (full structure) → list_methods (what it offers). get_specialization_hierarchy walks the taxonomy. get_all_related_facts: lateral facts (no 1146; [] if taxonomy-only). get_facts_relating_entities connects two entities.
 
-SELF-DESCRIBING: The graph describes itself. When uncertain what a UID means, look it up with search_by_uid or get_model.
+WRITING INDIVIDUALS: list_methods (forIndividuals on the kind) → dry_run_script → review → commit_script. invoke_method = one step, unreviewed.
 
-ASPECTS: Properties are entities, not key-value pairs. A qualified aspect (e.g., color=blue) is: entity →1727→ aspect-entity →1225→ color-kind →5020→ blue-value. Quantified aspects use 5025 with a unit-of-measure.
+SELF-DESCRIBING: unsure what a UID means? Look it up: search_by_uid or get_model.
+
+ASPECTS: Properties are entities, not key-value pairs. A qualified aspect (color=blue) is: entity →1727→ aspect-entity →1225→ color-kind →5020→ blue-value. Quantified aspects use 5025 with a unit-of-measure.
 
 RELATIONS: Relation kinds define role-1 (4731) and role-2 (4733) positions. Relations may have synonyms (1981) and inverse phrases (1986) that reverse LH/RH.`,
   }
@@ -594,10 +689,74 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_entity_collections",
-        description: "List all collections (scoping namespaces) in the knowledge graph. Collections provide multi-tenant statement isolation — all queries are scoped by visible collections. Use to discover available collection UIDs before scoping searches or fact operations.",
+        description: "List the collections you can see (uid, name, description, factCount), each marked: isOwned (yours), isDefault (your default), isPublic (readable by everyone), writable (you may create facts there). Where methods write: collectionUid on invoke_method, dry_run_script and commit_script must be your isDefault or an isOwned collection, not merely writable (an admin sees writable on collections they don't own). Who may empty_collection or drop_collection: a non-admin only one that is isOwned, not isPublic and not isDefault; an admin also a public one, never their own default. Also the place to pick meta.collection for preview_model.",
         inputSchema: {
           type: "object",
           properties: {},
+        },
+      },
+      {
+        name: "create_collection",
+        description: "Create a private collection you own: a place to try things that can be thrown away. Answers {uid, name, description}; it is isOwned in get_entity_collections at once. Pass its uid as collectionUid to invoke_method or commit_script to write there. Dropping or emptying it later undoes only what was ADDED in it: a rename, a reclassification, a method's deprecate: or any other change to things outside it stays. Keep experiments meant to be dropped additive.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            name: {
+              type: "string",
+              description: "Collection name (non-empty)",
+            },
+            description: {
+              type: "string",
+              description: "Optional description",
+            },
+          },
+          required: ["name"],
+        },
+      },
+      {
+        name: "collection_references",
+        description: "What dropping or emptying a collection would leave dangling: facts in OTHER collections (that you can see) using things defined only in this one, i.e. every defining 1146/1225/1726 fact of the thing sits here. Answers {uid, count, examples} (up to 10 facts, lowest fact UID first, with lh/rel/rh names). Look before drop_collection with confirmReferences, and before empty_collection, which doesn't check. Allowed on a collection you own (an admin: any you can see), your default included.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid: {
+              type: "number",
+              description: "Collection UID",
+            },
+          },
+          required: ["uid"],
+        },
+      },
+      {
+        name: "empty_collection",
+        description: "Delete every fact in a collection but keep the collection (its classification and memberships). Who may: a non-admin only a collection that is isOwned, not isPublic and not isDefault (see get_entity_collections); an admin also a public one, never their own default. NO reference check, unlike drop_collection: facts in other collections that use things defined here are left dangling, so call collection_references first. Undoes only what was ADDED in the collection; changes to things outside it stay. Answers {uid, name, deletedFactCount}.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid: {
+              type: "number",
+              description: "Collection UID",
+            },
+          },
+          required: ["uid"],
+        },
+      },
+      {
+        name: "drop_collection",
+        description: "Delete a collection and all its facts. Who may: a non-admin only a collection that is isOwned, not isPublic and not isDefault (see get_entity_collections); an admin also a public one, never their own default. Refused (409) when facts in other collections use things defined only in this one, unless confirmReferences is true: call collection_references first and confirm only if leaving those facts dangling is acceptable. Undoes only what was ADDED in the collection: a rename, a reclassification, a method's deprecate: or any other change to things outside it stays. Answers deletedCollection {uid, name} and affectedFacts {count}.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uid: {
+              type: "number",
+              description: "Collection UID",
+            },
+            confirmReferences: {
+              type: "boolean",
+              description: "Drop even though facts in other collections use things defined only in it",
+            },
+          },
+          required: ["uid"],
         },
       },
       // Fact tools
@@ -1132,7 +1291,7 @@ Query examples:
       // Method tools
       {
         name: "list_methods",
-        description: "List all methods available on an entity. Methods are dispatched based on quintessential type and resolved by walking the supertype chain (1146) — most-specific match wins. Methods come in directional pairs (e.g., getParts/getWhole). Always call this before invoke_method to discover available method names and parameter signatures.",
+        description: "List the methods an entity offers: each with name, params (name, type, required), returns (the keys a script reads as $name.key), definedOn and inherited. Sides: a kind is offered only its OWN methods (create, createKind, getSubtypes, rename …); what its individuals are offered (makePartOf, addQualifiedAspect, getParts …) is listed with forIndividuals: true on the kind, the menu for a thing you are about to create. An individual is offered its kind's individual methods. A call on the wrong side is refused (422), naming where the method belongs. A method is offered on the kind it is mounted on and that kind's subtypes, and it is mounted on the kind it is ABOUT (drives on social entity, connect on connection assembly), so a thing isn't offered methods that don't fit it. Call this before invoke_method, dry_run_method or a script.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1140,21 +1299,85 @@ Query examples:
               type: "number",
               description: "Entity UID to list methods for",
             },
+            forIndividuals: {
+              type: "boolean",
+              description: "On a kind: list what its individuals are offered instead of the kind's own methods",
+            },
           },
           required: ["uid"],
         },
       },
       {
         name: "list_all_methods",
-        description: "List all registered method definitions across the entire knowledge graph. Unlike list_methods (which shows methods available on a specific entity), this returns the full global registry of every method definition. Use to discover what methods exist before targeting a specific entity. Each entry includes the method's uid, name, fullDefinition, and the kind it mounts on (mountKindUid, mountKindName).",
+        description: "List all registered method definitions across the entire knowledge graph. Unlike list_methods (which shows methods available on a specific entity), this returns the full global registry of every method definition. Use to discover what methods exist before targeting a specific entity. Each entry has the method's entityUid, name, params, returns, dsl, the kind it is mounted on (kindUid, kindName) and its side, wiringType: static = a method of the kind itself, instance = a method of the kind's individuals (see list_methods' forIndividuals).",
         inputSchema: {
           type: "object",
           properties: {},
         },
       },
       {
+        name: "dry_run_method",
+        description: "Try one method call without writing anything: takes invoke_method's input and answers what the call would do: wouldCreate and wouldDelete (the facts), returnMap (its return values, hydrated) and validation (what Submit's check says about wouldCreate; a report only). A method that fails is a tool error (422), as with invoke_method, e.g. a call on the wrong side (see list_methods). UIDs a dry run mints are burned: invoke_method then makes the new things with different UIDs. For several calls, or to commit exactly what you reviewed, use dry_run_script and commit_script.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            entityUid: {
+              type: "number",
+              description: "UID of the entity to call the method on",
+            },
+            methodName: {
+              type: "string",
+              description: "Name of the method (from list_methods)",
+            },
+            params: {
+              type: "object",
+              description: "Optional arguments, by param name",
+            },
+            collectionUid: {
+              type: "number",
+              description: "Optional collection the facts would go to: your default or one you own (isDefault / isOwned in get_entity_collections)",
+            },
+          },
+          required: ["entityUid", "methodName"],
+        },
+      },
+      {
+        name: "dry_run_script",
+        description: "Dry-run several method calls as one script; nothing is written. CHECK ok IN THE ANSWER, not the status: a failing step is data (ok: false, failedStep {index, let, target, method, message}), not a tool error. Steps run in order. A step's target is a UID or a reference to an earlier named step: $name (its first return value) or $name.key (a named one, from list_methods' returns); args values may be references too, and $$ is a literal $. A reference to an unknown or later step is refused (422) before anything runs; a malformed step is 400; at most 500 steps. Answers each step's wouldCreate, wouldDelete, values (UIDs) and returnMap (hydrated), the netted wouldCreate / wouldDelete, validation (Submit's check on them: a report here, enforced by the commit) and, when ok, a key. To write it, send the SAME steps and collectionUid with that key to commit_script. UIDs a dry run mints are burned: the commit makes the new things with different UIDs.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            steps: SCRIPT_STEPS_SCHEMA,
+            collectionUid: {
+              type: "number",
+              description: "Optional collection to write to: your default (when omitted) or one you own (isDefault / isOwned in get_entity_collections)",
+            },
+          },
+          required: ["steps"],
+        },
+      },
+      {
+        name: "commit_script",
+        description: "Commit a script you dry-ran: the SAME steps and collectionUid, plus the key dry_run_script answered. The steps run again in one transaction that commits only if every step runs, they write what the dry run showed (same key) and Submit's check passes. CHECK outcome IN THE ANSWER (the status is a success either way):\n- committed: written; created, deleted, each step's values and returnMap, validation.\n- refused: NOTHING was written. reason: failed-step; changed (the graph or the script moved since the dry run: dry-run again and review); invalid (Submit's check refused it); timeout; busy (one script commit runs at a time: try again shortly).\n- uncertain: it may or may not have been written. CHECK THE GRAPH (e.g. search_text for the names it creates) BEFORE COMMITTING AGAIN: a blind retry makes every new thing twice.\nCan take up to 120 s. A missing key or a malformed step is a tool error (400).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            steps: SCRIPT_STEPS_SCHEMA,
+            collectionUid: {
+              type: "number",
+              description: "The dry run's collectionUid, if it had one",
+            },
+            key: {
+              type: "string",
+              description: "The key from dry_run_script's answer for these same steps",
+            },
+          },
+          required: ["steps", "key"],
+        },
+      },
+      {
         name: "invoke_method",
-        description: "Invoke a method on an entity. Methods are defined in the knowledge graph itself (not in source code) and discovered via list_methods. Always call list_methods first to verify the method exists and check its parameter signature. Returns the method result or a 422 error with interpreter details if invocation fails.",
+        description: "Call a method on an entity and WRITE what it does. Methods are defined in the graph and found with list_methods (mind the side: a kind's own methods, or forIndividuals for its individuals'). Try it first with dry_run_method; for several calls use dry_run_script then commit_script (a single invoke_method is a one-step script without the review).\n- All or nothing: it writes everything or nothing, nested invokes included.\n- Checked like Submit: the facts it would write go through Submit's check first; a refusal is a 422 \"Submit's check refuses what this method would write. Nothing was written.\" with one lh / rel / rh: reason line per fact.\n- Kind-taking methods check the kind's category: create refuses a role or relation kind.\n- Methods that remove a relation take the thing at the other end, never a fact UID: disconnect(targetUid), removePart(wholeUid), takeOut(containerUid), removeFromLocation(locationUid), unrelateCause(causeUid), removeCauseBeginOf / removeCauseEndOf(stateUid). Each deprecates only its own relation's fact between the two, and does nothing when there is none. removeAspect is the exception: it takes the 1727 fact's UID and the aspect's.\n- Arguments may be text; dates take numbers: setDate(year, month, day).\n- collectionUid: your default (when omitted) or one you own (isDefault / isOwned in get_entity_collections), not merely writable.\nAny other failure is a 422 with the interpreter's message.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1172,7 +1395,7 @@ Query examples:
             },
             collectionUid: {
               type: "number",
-              description: "Optional collection UID for scoping created facts",
+              description: "Optional collection to write to: your default (when omitted) or one you own",
             },
           },
           required: ["entityUid", "methodName"],
@@ -1280,6 +1503,46 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             {
               type: "text",
               text: JSON.stringify(await client.getEntityCollections(), null, 2),
+            },
+          ],
+        };
+
+      case "create_collection":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.createCollection(a.name, a.description), null, 2),
+            },
+          ],
+        };
+
+      case "collection_references":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.getCollectionReferences(a.uid), null, 2),
+            },
+          ],
+        };
+
+      case "empty_collection":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.emptyCollection(a.uid), null, 2),
+            },
+          ],
+        };
+
+      case "drop_collection":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.dropCollection(a.uid, a.confirmReferences), null, 2),
             },
           ],
         };
@@ -1601,7 +1864,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [
             {
               type: "text",
-              text: JSON.stringify(await client.listMethods(a.uid), null, 2),
+              text: JSON.stringify(await client.listMethods(a.uid, a.forIndividuals), null, 2),
             },
           ],
         };
@@ -1612,6 +1875,40 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             {
               type: "text",
               text: JSON.stringify(await client.listAllMethods(), null, 2),
+            },
+          ],
+        };
+
+      case "dry_run_method":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.dryRunMethod(a.entityUid, a.methodName, a.params, a.collectionUid),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "dry_run_script":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.dryRunScript(a.steps, a.collectionUid), null, 2),
+            },
+          ],
+        };
+
+      case "commit_script":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.commitScript(a.steps, a.collectionUid, a.key), null, 2),
             },
           ],
         };
