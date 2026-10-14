@@ -15,6 +15,8 @@ const RAW_WRITES: Record<string, string> = {
   persist_model: "write a previewed form payload with submit_model",
   delete_entity:
     "remove a part, aspect or link with a method (disconnect, removePart, removeAspect, ...) or change a definition with reclassify / changeSupertype, through dry_run_script then commit_script",
+  delete_fact:
+    "remove a part, aspect or link with a method (disconnect, removePart, removeAspect, ...) or change a definition with reclassify / changeSupertype, through dry_run_script then commit_script",
 };
 
 export const RAW_WRITE_TOOLS: string[] = Object.keys(RAW_WRITES);

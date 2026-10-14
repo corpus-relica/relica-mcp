@@ -324,7 +324,7 @@ for (const mode of MODES) {
         wheelUid = committed.steps[0].values.newEntity;
       });
 
-      it("guards a thing's last classification in raw mode", async () => {
+      it("leaves a thing's last classification to Archivist's refusal in raw mode", async () => {
         assert.ok(wheelUid, "the commit test made a wheel");
         const raw = startServer({ ...mode.env, RELICA_MCP_RAW_WRITES: "1" });
         try {
@@ -335,7 +335,58 @@ for (const mode of MODES) {
             rh_object_uid: 730044,
           });
           assert.equal(refused.isError, true);
-          assert.match(refused.text, /last fact you can see that defines/);
+          assert.match(refused.text, /would be left without a supertype or classification/);
+        } finally {
+          raw.stop();
+        }
+      });
+
+      it("answers a triple several facts share as matches, and deletes one by its fact UID in raw mode", async () => {
+        const raw = startServer({ ...mode.env, RELICA_MCP_RAW_WRITES: "1" });
+        try {
+          await raw.init();
+          const collection = { collection_uid: collectionUid, collection_name: `relica-mcp live test ${run}` };
+          const name = (what) => `relica-mcp live ${what} ${run}`;
+          // Two synonyms of one kind: name facts relate it to itself, so they share a triple.
+          const batch = await raw.call("submit_fact_batch", {
+            facts: [
+              { lh_object_uid: 1, lh_object_name: name("gadget"), rel_type_uid: 1146, rh_object_uid: 730044, partial_definition: "a test kind", full_definition: "a test kind", ...collection },
+              { lh_object_uid: 1, lh_object_name: name("gadget alias a"), rel_type_uid: 1981, rh_object_uid: 1, rh_object_name: name("gadget"), ...collection },
+              { lh_object_uid: 1, lh_object_name: name("gadget alias b"), rel_type_uid: 1981, rh_object_uid: 1, rh_object_name: name("gadget"), ...collection },
+              { lh_object_uid: 2, lh_object_name: name("my gadget"), rel_type_uid: 1225, rh_object_uid: 1, ...collection },
+            ],
+          });
+          assert.equal(batch.isError, false, batch.text);
+          const factOf = (what) => batch.json.facts.find((fact) => fact.lh_object_name === name(what));
+          const kind = Number(factOf("gadget").lh_object_uid);
+
+          // The kind's only supertype, while its individual still mentions it.
+          const refused = await raw.call("delete_fact", { fact_uid: Number(factOf("gadget").fact_uid) });
+          assert.equal(refused.isError, true);
+          assert.match(refused.text, new RegExp(`"${name("gadget")}" would be left without a supertype or classification`));
+
+          const triple = { lh_object_uid: kind, rel_type_uid: 1981, rh_object_uid: kind };
+          const ambiguous = await raw.call("unrelate_fact", triple);
+          assert.equal(ambiguous.isError, false, ambiguous.text);
+          assert.equal(ambiguous.json.success, false);
+          const matches = ambiguous.json.matches;
+          assert.deepEqual(
+            matches.map((match) => match.lh_object_name).sort(),
+            [name("gadget alias a"), name("gadget alias b")]
+          );
+
+          const deleted = await raw.call("delete_fact", { fact_uid: Number(matches[0].fact_uid) });
+          assert.equal(deleted.isError, false, deleted.text);
+          assert.equal(deleted.json.success, true);
+          const missing = await raw.call("delete_fact", { fact_uid: Number(matches[0].fact_uid) });
+          assert.equal(missing.isError, true);
+          assert.match(missing.text, /not found/);
+
+          // One left: the triple now names one fact, so unrelate_fact deletes it.
+          const last = await raw.call("unrelate_fact", triple);
+          assert.equal(last.isError, false, last.text);
+          assert.equal(last.json.success, true);
+          assert.equal(Number(last.json.fact_uid), Number(matches[1].fact_uid));
         } finally {
           raw.stop();
         }

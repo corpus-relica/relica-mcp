@@ -140,11 +140,14 @@ The writes answer `outcome` `written`, `refused` (nothing written; `reason` `inv
 Off unless the server runs with `RELICA_MCP_RAW_WRITES=1`: these skip the checks the forms and methods make, so they are neither listed nor callable by default. Calling one while off is an error naming the checked way to do it.
 
 - `relate_fact`: Create one fact (semantic triple)
-- `unrelate_fact`: Delete a fact by its triple. Refuses to delete a thing's last defining fact (1146, 1225 or a subtype, thing as LH) unless `confirmUngrounding`
+- `unrelate_fact`: Delete a fact by its triple. When several facts you can see share it (a thing's synonyms do), it deletes nothing and answers `matches`, each with its fact UID
+- `delete_fact`: Delete one fact by its fact UID, e.g. one of `unrelate_fact`'s `matches`
 - `submit_fact_batch`: Persist a batch of facts (temp UIDs 1–99 become new UIDs)
 - `scaffold_model`: Transform domain object to fact drafts
 - `persist_model`: Persist fact drafts to database (upsert)
-- `delete_entity`: Delete whole things and every fact they take part in. Without `confirm: true` it only reports the visible facts that would go. Archivist refuses a delete that would leave another thing with no supertype or classification while other facts still mention it
+- `delete_entity`: Delete whole things and every fact they take part in. Without `confirm: true` it only reports the visible facts that would go
+
+Archivist refuses any of these deletes that would leave a thing with no supertype or classification while other facts still mention it; give it its new one first (`reclassify` / `changeSupertype`). It refuses a duplicate fact too.
 
 ### Collections
 - `create_collection`: A private collection you own
@@ -226,7 +229,7 @@ npm start
 
 **Long script commits**: `dry_run_script`, `commit_script` and `submit_model` can take up to 120 s on the server. The server sets no HTTP timeout of its own; if your MCP client cuts a tool call off sooner, raise its tool-call timeout. A `commit_script` or `submit_model` cut off this way may still have written: check the graph before trying again.
 
-**A write tool is missing**: `relate_fact`, `unrelate_fact`, `submit_fact_batch`, `scaffold_model`, `persist_model` and `delete_entity` are off by default. Write through `submit_model` or the method scripts, or set `RELICA_MCP_RAW_WRITES=1` for admin work.
+**A write tool is missing**: `relate_fact`, `unrelate_fact`, `submit_fact_batch`, `scaffold_model`, `persist_model`, `delete_entity` and `delete_fact` are off by default. Write through `submit_model` or the method scripts, or set `RELICA_MCP_RAW_WRITES=1` for admin work.
 
 ## Architecture
 

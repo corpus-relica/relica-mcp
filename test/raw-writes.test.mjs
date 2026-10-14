@@ -10,10 +10,10 @@ import {
 } from "../dist/raw-writes.js";
 
 describe("raw writes", () => {
-  it("are the six tools that skip the checks", () => {
+  it("are the seven tools that skip the checks", () => {
     assert.deepEqual(
       [...RAW_WRITE_TOOLS].sort(),
-      ["delete_entity", "persist_model", "relate_fact", "scaffold_model", "submit_fact_batch", "unrelate_fact"]
+      ["delete_entity", "delete_fact", "persist_model", "relate_fact", "scaffold_model", "submit_fact_batch", "unrelate_fact"]
     );
     assert.equal(isRawWrite("submit_model"), false);
     assert.equal(isRawWrite("commit_script"), false);

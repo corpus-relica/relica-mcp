@@ -18,8 +18,8 @@ import {
 import { buildPreviewBody, buildSubmitBody, describeModelType, MODEL_TYPES } from "./modelling.js";
 import { buildCommitBody, buildScriptBody, MAX_SCRIPT_STEPS } from "./methods.js";
 import { isRawWrite, rawWriteRefusal, rawWritesEnabled, visibleTools } from "./raw-writes.js";
-import { DEFINING_ROOTS, definingRelations, ungroundingRefusal } from "./grounding.js";
 import { deleteReport, deleteUids, nothingToDelete } from "./entity-delete.js";
+import { factUid, unrelateAnswer } from "./fact-delete.js";
 import {
   buildDefineBody,
   buildUpdateBody,
@@ -192,6 +192,12 @@ class RelicaAPIClient {
     return unwrapPortal(response.data);
   }
 
+  async deleteFact(uid: number) {
+    await this.ensureAuthenticated();
+    const response = await this.client.delete(`/fact/${uid}`);
+    return unwrapPortal(response.data);
+  }
+
   /**
    * delete_entity's report for one thing (#27): every fact a delete of it
    * would take that the caller can see. all-related has both sides but not
@@ -304,34 +310,6 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  private definingRelationsCache?: Set<number>;
-
-  /**
-   * Refuses (throws) to delete a thing's last visible defining fact unless
-   * confirmUngrounding is set; see src/grounding.ts.
-   */
-  async guardGrounding(lh_object_uid: number, rel_type_uid: number, rh_object_uid: number) {
-    if (!this.definingRelationsCache) {
-      const cones = [];
-      for (const root of DEFINING_ROOTS) {
-        cones.push((await this.getSubtypesCone(String(root))).cone ?? []);
-      }
-      this.definingRelationsCache = definingRelations(cones);
-    }
-    if (!this.definingRelationsCache.has(Number(rel_type_uid))) return;
-    const facts = [];
-    for (const root of DEFINING_ROOTS) {
-      facts.push(...((await this.getRelatedSubtypesCone(lh_object_uid, root)).facts ?? []));
-    }
-    const unique = [...new Map(facts.map((fact: any) => [String(fact.fact_uid), fact])).values()];
-    const refusal = ungroundingRefusal(
-      { lh_object_uid, rel_type_uid, rh_object_uid },
-      this.definingRelationsCache,
-      unique
-    );
-    if (refusal) throw new Error(refusal);
-  }
-
   async unrelateFact(lh_object_uid: number, rel_type_uid: number, rh_object_uid: number) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/fact/unrelate", {
@@ -339,7 +317,7 @@ class RelicaAPIClient {
       rel_type_uid,
       rh_object_uid,
     });
-    return unwrapPortal(response.data);
+    return unrelateAnswer(response.data);
   }
 
   async getRelatedSubtypesCone(lh_object_uid: number, rel_type_uid: number) {
@@ -967,7 +945,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "unrelate_fact",
-        description: "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Delete an existing fact (subject-predicate-object triple). Use get_model or get_classified_facts first to confirm the fact exists before deleting. Requires the exact lh_object_uid, rel_type_uid, and rh_object_uid of the fact to remove. It matches by triple, not fact UID: if the triple exists twice, it deletes either one. It refuses to delete a thing's last defining fact (a specialization 1146, classification 1225 or a subtype, with the thing as LH), which would leave it with no supertype or classification; use the reclassify / changeSupertype methods instead, or confirmUngrounding.",
+        description: "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Delete an existing fact (subject-predicate-object triple) by its exact lh_object_uid, rel_type_uid and rh_object_uid. Use get_model or get_classified_facts first to find it. When several facts you can see share the triple (a thing's names do), it deletes nothing and answers {success: false, message, matches: [{fact_uid, lh_object_name, rel_type_name, rh_object_name}]}: delete the one you mean with delete_fact. Refused: when it would leave a thing with no supertype or classification (1146, 1225, 1726 or a subtype) while other facts still mention it (change a definition with reclassify / changeSupertype through dry_run_script then commit_script, or delete the whole thing with delete_entity); when no fact you can see has the triple; 403 if the fact is in a collection you may not delete in.",
         inputSchema: {
           type: "object",
           properties: {
@@ -983,17 +961,13 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               type: "number",
               description: "Right-hand object UID",
             },
-            confirmUngrounding: {
-              type: "boolean",
-              description: "Delete even when this is the thing's last defining fact, leaving it ungrounded.",
-            },
           },
           required: ["lh_object_uid", "rel_type_uid", "rh_object_uid"],
         },
       },
       {
         name: "delete_entity",
-        description: "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Delete whole things on purpose: each one and EVERY fact it takes part in, on either side, 1146 included. Without confirm: true it deletes nothing and answers a report per UID, {uid, name, factCount, own, pointing}: its own facts and other things' facts that point at it, each {count, facts} with at most 25 listed. Call it that way first. A thing whose only facts point at a deleted one goes with it (a subtype or individual that hangs only off it). With confirm: true it deletes all the uids or none, and answers {deleted: true, uids, entities} (the reports). Refused: 403 if any of the facts is in a collection you may not delete in (yours: your default and owned ones; an admin: any visible) or one you can't see; when it would leave another thing with no supertype or classification while other facts still mention it (the error names up to three): give them a new one first (reclassify / changeSupertype through dry_run_script then commit_script) or add them to uids; when a UID has no fact you can see. To remove one fact, a part, an aspect or a link, use a method instead.",
+        description: "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Delete whole things on purpose: each one and EVERY fact it takes part in, on either side, 1146 included. Without confirm: true it deletes nothing and answers a report per UID, {uid, name, factCount, own, pointing}: its own facts and other things' facts that point at it, each {count, facts} with at most 25 listed. Call it that way first. A thing whose only facts point at a deleted one goes with it (a subtype or individual that hangs only off it). With confirm: true it deletes all the uids or none, and answers {deleted: true, uids, entities} (the reports). Refused: 403 if any of the facts is in a collection you may not delete in (yours: your default and owned ones; an admin: any visible) or one you can't see; when it would leave another thing with no supertype or classification while other facts still mention it (the error names up to three): give them a new one first (reclassify / changeSupertype through dry_run_script then commit_script) or add them to uids; when a UID has no fact you can see. To remove one fact, use delete_fact; a part, an aspect or a link, a method.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1008,6 +982,20 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
           },
           required: ["uids"],
+        },
+      },
+      {
+        name: "delete_fact",
+        description: "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Delete one fact by its fact UID: the way to pick one of the facts unrelate_fact answers as matches, or any fact get_model or get_classified_facts shows. Answers {success: true, fact_uid}. Refused: when it would leave a thing with no supertype or classification (1146, 1225, 1726 or a subtype) while other facts still mention it (give it its new one first: reclassify / changeSupertype through dry_run_script then commit_script, or delete the whole thing with delete_entity); 403 if the fact is in a collection you may not delete in; 404 if there is no such fact or you can't see it.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            fact_uid: {
+              type: "number",
+              description: "The fact's UID (fact_uid), not a thing's",
+            },
+          },
+          required: ["fact_uid"],
         },
       },
       {
@@ -1869,9 +1857,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
 
       case "unrelate_fact":
-        if (a.confirmUngrounding !== true) {
-          await client.guardGrounding(a.lh_object_uid, a.rel_type_uid, a.rh_object_uid);
-        }
         return {
           content: [
             {
@@ -1903,6 +1888,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [{ type: "text", text: JSON.stringify(answer, null, 2) }],
         };
       }
+
+      case "delete_fact":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.deleteFact(factUid(a.fact_uid)), null, 2),
+            },
+          ],
+        };
 
       case "get_related_subtypes_cone":
         return {
