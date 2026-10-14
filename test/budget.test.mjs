@@ -88,6 +88,13 @@ describe("raw writes", () => {
     assert.equal(on.tools.length - off.tools.length, RAW.length);
   });
 
+  it("leave the method-authoring tools listed: they go through Archivist's checks", () => {
+    const names = off.tools.map((tool) => tool.name);
+    for (const name of ["preview_method", "define_method", "update_method", "remove_method"]) {
+      assert.ok(names.includes(name), `${name} is listed`);
+    }
+  });
+
   it("aren't named by any tool listed without them", () => {
     const mentions = off.tools
       .filter((tool) => RAW.some((name) => tool.description.includes(name)))

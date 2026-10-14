@@ -429,6 +429,122 @@ for (const mode of MODES) {
         });
       });
 
+      describe("method authoring", () => {
+        // Methods are global: a collection drop doesn't remove them, so after()
+        // removes this block's, caller first, before the collection is dropped.
+        let admin;
+        let kindUid;
+        const made = new Map(); // name → methodEntityUid
+        const name = `relicaMcpLive${run}`;
+        const callerName = `${name}Caller`;
+        const header = "let $self = $entityUid.$entityName";
+        const method = (overrides = {}) => ({
+          name,
+          kindUid,
+          params: [],
+          dsl: `${header}\nreturn $self`,
+          description: "relica-mcp live test",
+          ...overrides,
+        });
+        const previewed = async (args) => {
+          const preview = await ok("preview_method", args);
+          assert.deepEqual(preview.reasons, [], JSON.stringify(preview));
+          assert.ok(preview.key, JSON.stringify(preview));
+          return preview.key;
+        };
+        const defineIt = async (args) => {
+          const written = await ok("define_method", { ...args, key: await previewed({ action: "define", ...args }) });
+          assert.equal(written.outcome, "written", JSON.stringify(written));
+          made.set(written.name, written.methodEntityUid);
+          return written;
+        };
+        const adminOnly = (t) => !admin && t.skip("the account isn't an admin");
+
+        before(async () => {
+          const probe = await server.call("preview_method", { ...method(), kindUid: 730044, action: "define" });
+          admin = !probe.isError;
+          if (!admin) return;
+          const steps = [{ target: 730044, method: "createKind", args: { name: `relica-mcp live kind ${run}`, supertypeUid: 730044 } }];
+          const dry = await ok("dry_run_script", { steps, collectionUid });
+          const committed = await ok("commit_script", { steps, collectionUid, key: dry.key });
+          assert.equal(committed.outcome, "committed", JSON.stringify(committed));
+          kindUid = committed.steps[0].values.newKind;
+        });
+        after(async () => {
+          for (const uid of [made.get(callerName), made.get(name)]) {
+            if (!uid) continue;
+            const preview = await server.call("preview_method", { action: "remove", methodUid: uid });
+            const key = preview.json?.data?.key;
+            if (key) await server.call("remove_method", { methodUid: uid, key });
+          }
+        });
+
+        it("refuses a non-admin (403)", async (t) => {
+          if (admin) return t.skip("the account is an admin");
+          const denied = await server.call("preview_method", { ...method(), kindUid: 730044, action: "define" });
+          assert.equal(denied.isError, true);
+          assert.match(denied.text, /403[\s\S]*Admin access required/);
+        });
+
+        it("refuses a key that isn't this preview's, then defines the method with it", async (t) => {
+          if (adminOnly(t)) return;
+          assert.ok(kindUid, "before() made a kind");
+          const stale = await ok("define_method", { ...method(), key: "stale" });
+          assert.equal(stale.outcome, "refused");
+          assert.equal(stale.reason, "changed");
+
+          await defineIt(method());
+          const offered = (await ok("list_methods", { uid: kindUid, forIndividuals: true })).methods.map((m) => m.name);
+          assert.ok(offered.includes(name), JSON.stringify(offered));
+        });
+
+        it("refuses a duplicate, an invoke of no method and a mount on a non-kind, with no key", async (t) => {
+          if (adminOnly(t)) return;
+          assert.ok(wheelUid, "the commit test made a wheel");
+          const cases = [
+            [method(), /already mounted on .* update that one instead/],
+            [method({ name: `${name}Lost`, dsl: `${header}\ninvoke: relicaMcpNowhere($self)` }), /'relicaMcpNowhere' isn't a mounted method/],
+            [method({ name: `${name}Stray`, kindUid: wheelUid }), /isn't a kind/],
+          ];
+          for (const [args, reason] of cases) {
+            const preview = await ok("preview_method", { action: "define", ...args });
+            assert.match(preview.reasons.join("\n"), reason);
+            assert.equal(preview.key, undefined);
+          }
+        });
+
+        it("updates with its key, then refuses that key once the method changed", async (t) => {
+          if (adminOnly(t)) return;
+          const methodUid = made.get(name);
+          assert.ok(methodUid, "the define test made the method");
+          const change = { methodUid, description: "relica-mcp live test, updated" };
+          const key = await previewed({ action: "update", ...change });
+          const updated = await ok("update_method", { ...change, key });
+          assert.equal(updated.outcome, "written", JSON.stringify(updated));
+          const again = await ok("update_method", { ...change, key });
+          assert.equal(again.outcome, "refused");
+          assert.equal(again.reason, "changed");
+        });
+
+        it("refuses removing a method another still calls, then removes the caller and it", async (t) => {
+          if (adminOnly(t)) return;
+          const methodUid = made.get(name);
+          assert.ok(methodUid, "the define test made the method");
+          await defineIt(method({ name: callerName, dsl: `${header}\ninvoke: ${name}($self)` }));
+          const blocked = await ok("preview_method", { action: "remove", methodUid });
+          assert.match(blocked.reasons.join("\n"), new RegExp(`'${callerName}' .* still calls '${name}'`));
+          assert.equal(blocked.key, undefined);
+
+          for (const uid of [made.get(callerName), methodUid]) {
+            const removed = await ok("remove_method", { methodUid: uid, key: await previewed({ action: "remove", methodUid: uid }) });
+            assert.equal(removed.outcome, "written", JSON.stringify(removed));
+          }
+          made.clear();
+          const offered = (await ok("list_methods", { uid: kindUid, forIndividuals: true })).methods.map((m) => m.name);
+          assert.ok(!offered.includes(name), JSON.stringify(offered));
+        });
+      });
+
       it("refuses to empty or drop a referenced collection unless confirmed, then empties and drops it", async () => {
         assert.ok(wheelUid, "the commit test made a wheel");
         ({ uid: otherUid } = await ok("create_collection", { name: `relica-mcp live other ${run}` }));

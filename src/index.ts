@@ -20,6 +20,13 @@ import { buildCommitBody, buildScriptBody, MAX_SCRIPT_STEPS } from "./methods.js
 import { isRawWrite, rawWriteRefusal, rawWritesEnabled, visibleTools } from "./raw-writes.js";
 import { DEFINING_ROOTS, definingRelations, ungroundingRefusal } from "./grounding.js";
 import { deleteReport, deleteUids, nothingToDelete } from "./entity-delete.js";
+import {
+  buildDefineBody,
+  buildUpdateBody,
+  methodUid,
+  previewRequest,
+  requireKey,
+} from "./method-authoring.js";
 
 // Configuration interface
 interface RelicaConfig {
@@ -545,6 +552,40 @@ class RelicaAPIClient {
     return response.data;
   }
 
+  // Method authoring (#9; systema-relica#1327): not through unwrapPortal, as
+  // for submitModel: a preview's reasons and a write's refused / uncertain
+  // outcome are data. A non-admin (403), a missing key (400) and an unknown
+  // method or unreachable Archivist (422) make axios throw.
+  async previewMethod(action: unknown, args: Record<string, unknown>) {
+    const { path, body } = previewRequest(action, args);
+    await this.ensureAuthenticated();
+    const response = await this.client.post(path, body);
+    return response.data;
+  }
+
+  async defineMethod(args: Record<string, unknown>) {
+    const body = { ...buildDefineBody(args), key: requireKey(args.key) };
+    await this.ensureAuthenticated();
+    const response = await this.client.post("/method/define", body);
+    return response.data;
+  }
+
+  async updateMethod(args: Record<string, unknown>) {
+    const uid = methodUid(args.methodUid);
+    const body = { ...buildUpdateBody(args), key: requireKey(args.key) };
+    await this.ensureAuthenticated();
+    const response = await this.client.patch(`/method/${uid}`, body);
+    return response.data;
+  }
+
+  async removeMethod(uid: unknown, key: unknown) {
+    const methodEntityUid = methodUid(uid);
+    const params = { key: requireKey(key) };
+    await this.ensureAuthenticated();
+    const response = await this.client.delete(`/method/${methodEntityUid}`, { params });
+    return response.data;
+  }
+
   // Environment operations
   async getEnvironment(userId: number, uid: number) {
     await this.ensureAuthenticated();
@@ -589,6 +630,42 @@ const SCRIPT_STEPS_SCHEMA = {
     },
     required: ["target", "method"],
   },
+};
+
+// A method's definition, as Portal's DefineMethodDto / UpdateMethodDefinitionDto take it
+const METHOD_PARAMS_SCHEMA = {
+  type: "array",
+  description: "The method's parameters ([] for none)",
+  items: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "Param name, read in the dsl as $name" },
+      type: { type: "string", description: "uid, string or number" },
+      required: { type: "boolean" },
+      description: { type: "string" },
+    },
+    required: ["name", "type", "required"],
+  },
+};
+
+const METHOD_RETURNS_SCHEMA = {
+  type: "array",
+  description: "Optional: the return keys (return $x gives key x), read by scripts as $name.key",
+  items: {
+    type: "object",
+    properties: {
+      key: { type: "string" },
+      description: { type: "string" },
+    },
+    required: ["key"],
+  },
+};
+
+const METHOD_DSL_SCHEMA = { type: "string", description: "The method body (see preview_method)" };
+const METHOD_DESCRIPTION_SCHEMA = { type: "string", description: "What the method does, for list_methods" };
+const METHOD_UID_SCHEMA = {
+  type: "number",
+  description: "The method's entityUid (list_all_methods; the define's methodEntityUid)",
 };
 
 // Reported to clients; read from package.json (one level above dist/) so it can't drift
@@ -1434,7 +1511,7 @@ Query examples:
       },
       {
         name: "list_all_methods",
-        description: "List all registered method definitions across the entire knowledge graph. Unlike list_methods (which shows methods available on a specific entity), this returns the full global registry of every method definition. Use to discover what methods exist before targeting a specific entity. Each entry has the method's entityUid, name, params, returns, dsl, the kind it is mounted on (kindUid, kindName) and its side, wiringType: static = a method of the kind itself, instance = a method of the kind's individuals (see list_methods' forIndividuals).",
+        description: "List all registered method definitions across the entire knowledge graph. Unlike list_methods (which shows methods available on a specific entity), this returns the full global registry of every method definition. Use to discover what methods exist before targeting a specific entity. Each entry has the method's entityUid, name, params, returns, dsl, the kind it is mounted on (kindUid, kindName) and its side, wiringType: static = a method of the kind itself, instance = a method of the kind's individuals (see list_methods' forIndividuals). To define, change or remove one (admin only): preview_method.",
         inputSchema: {
           type: "object",
           properties: {},
@@ -1524,6 +1601,82 @@ Query examples:
             },
           },
           required: ["entityUid", "methodName"],
+        },
+      },
+      // Method authoring (admin only; systema-relica#1326, #1327)
+      {
+        name: "preview_method",
+        description: "ADMIN ONLY (403 otherwise). Check defining, updating or removing a method; NOTHING is written. To write it, send the same input plus the answer's key to define_method, update_method or remove_method. Methods are global: offered to every caller, whatever the collection.\n- Look first (list_all_methods, list_methods): a name already on that kind and side is refused; update that one.\n- Mount it on the kind it is ABOUT: the kind whose things play the role $self takes in the relations it writes. An individuals' method writing $self into a role the kind can't play is refused.\n- isStatic true: a method of the kind itself (1727, like create); false/omitted: of its individuals (2069). For both sides, define it twice.\n- dsl, one step per line:\n  let $self = $entityUid.$entityName (the thing it is called on)\n  let $o = $otherUid.$otherName (uid param otherUid; name looked up)\n  let $n = new($name) | let $d = dateOf($y, $m, 19) | let $t = firstWords(\"text\", 3)\n  $self > 2026 > $o [definedAs=$t] (a fact; keys: definedAs, partialDefinition, fullDefinition, definition, uom, collection, language, lhName, lhRole, rhRole)\n  invoke: m($self, k=$ref, note=\"text\") | let $v = invoke: m(...)\n  return $n\n  Refused: a dsl that doesn't parse, an unknown bracket key or assert validator, an invoke of a method that isn't mounted.\n- Update can't change name, kind or side: remove and define again. Remove is refused while another method calls the last method of that name. System methods can't be changed or removed, nor a native method's body updated.\nAnswer (data): op, name, definition, mounts [{kindUid, side}], reasons (each one refuses; [] if none), warnings (advice), key (only when reasons is empty). An unknown method is a 422.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              enum: ["define", "update", "remove"],
+              description: "What to check",
+            },
+            methodUid: { ...METHOD_UID_SCHEMA, description: "update / remove: " + METHOD_UID_SCHEMA.description },
+            name: { type: "string", description: "define: the method's name" },
+            kindUid: { type: "number", description: "define: the kind to mount it on" },
+            isStatic: {
+              type: "boolean",
+              description: "define: true = a method of the kind itself (1727); false/omitted = of its individuals (2069)",
+            },
+            params: METHOD_PARAMS_SCHEMA,
+            dsl: METHOD_DSL_SCHEMA,
+            returns: METHOD_RETURNS_SCHEMA,
+            description: METHOD_DESCRIPTION_SCHEMA,
+          },
+          required: ["action"],
+        },
+      },
+      {
+        name: "define_method",
+        description: "ADMIN ONLY. Define a method you checked with preview_method (action: define): the SAME input plus the preview's key. CHECK outcome IN THE ANSWER (a success status either way):\n- written: methodEntityUid, name, warnings.\n- refused: NOTHING was written. reason: invalid (reasons say which check refuses) or changed (the input, or the method and its mounts, differ from what was previewed: preview again).\n- uncertain: it may or may not have been written. CHECK list_all_methods BEFORE DEFINING AGAIN.\nA missing key is a tool error (400).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "The method's name" },
+            kindUid: { type: "number", description: "The kind to mount it on" },
+            isStatic: {
+              type: "boolean",
+              description: "true = a method of the kind itself (1727); false/omitted = of its individuals (2069)",
+            },
+            params: METHOD_PARAMS_SCHEMA,
+            dsl: METHOD_DSL_SCHEMA,
+            returns: METHOD_RETURNS_SCHEMA,
+            description: METHOD_DESCRIPTION_SCHEMA,
+            key: { type: "string", description: "The key from preview_method's answer for this same input" },
+          },
+          required: ["name", "kindUid", "params", "dsl", "key"],
+        },
+      },
+      {
+        name: "update_method",
+        description: "ADMIN ONLY. Change a method's dsl, params, returns or description, as checked with preview_method (action: update): the SAME input plus the preview's key. Name, kind and side can't change: remove it and define it again. CHECK outcome IN THE ANSWER: written; refused (NOTHING written; reason invalid with reasons, or changed: the input or the method differs from what was previewed, preview again); uncertain (look at list_all_methods before retrying). A missing key is a 400; an unknown method a 422.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            methodUid: METHOD_UID_SCHEMA,
+            params: METHOD_PARAMS_SCHEMA,
+            dsl: METHOD_DSL_SCHEMA,
+            returns: METHOD_RETURNS_SCHEMA,
+            description: METHOD_DESCRIPTION_SCHEMA,
+            key: { type: "string", description: "The key from preview_method's answer for this same input" },
+          },
+          required: ["methodUid", "key"],
+        },
+      },
+      {
+        name: "remove_method",
+        description: "ADMIN ONLY. Remove a method, as checked with preview_method (action: remove), with the preview's key. Refused while another method calls the last method of that name (change or remove the caller first), and for system methods. CHECK outcome IN THE ANSWER: written; refused (NOTHING removed; reason invalid with reasons, or changed: preview again); uncertain (look at list_all_methods before retrying). A missing key is a 400; an unknown method a 422.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            methodUid: METHOD_UID_SCHEMA,
+            key: { type: "string", description: "The key from preview_method's answer for this method" },
+          },
+          required: ["methodUid", "key"],
         },
       },
       // System tools
@@ -2089,6 +2242,36 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 null,
                 2
               ),
+            },
+          ],
+        };
+
+      case "preview_method":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.previewMethod(a.action, a), null, 2),
+            },
+          ],
+        };
+
+      case "define_method":
+        return {
+          content: [{ type: "text", text: JSON.stringify(await client.defineMethod(a), null, 2) }],
+        };
+
+      case "update_method":
+        return {
+          content: [{ type: "text", text: JSON.stringify(await client.updateMethod(a), null, 2) }],
+        };
+
+      case "remove_method":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(await client.removeMethod(a.methodUid, a.key), null, 2),
             },
           ],
         };

@@ -10,7 +10,7 @@ This MCP exposes your Relica API as tools that Claude can use:
 - **Entity Operations**: Resolve, delete, get hierarchies and classifications
 - **Fact Operations**: Query fact triples and classifications
 - **Model Operations**: Pull semantic models; preview a modelling form payload and submit it through the server's checks
-- **Methods**: List an entity's methods, dry-run calls and scripts, commit a reviewed script
+- **Methods**: List an entity's methods, dry-run calls and scripts, commit a reviewed script; admins define, update and remove methods through the server's checks
 - **Checked writes only**: tools that write raw facts are off unless `RELICA_MCP_RAW_WRITES=1`
 - **Collections**: Create, empty and drop collections you own, a place for experiments
 - **Kinds**: Query and filter entity kinds (types)
@@ -126,6 +126,16 @@ Methods are defined in the graph. The checked way to write individuals is a scri
 
 A dry run's new UIDs are burned: the commit mints different ones. `collectionUid` must be your default or a collection you own.
 
+### Method authoring (admin only)
+Method definitions are global: every caller is offered them, whatever the collection. Preview first, then send the same input with the preview's `key`. A non-admin gets 403.
+
+- `preview_method`: Check a define, update or remove (`action`); nothing is written. Answers `mounts`, `reasons` (each one refuses: a DSL that doesn't parse, an unknown bracket key, an `invoke:` of no mounted method, a duplicate name on that kind and side, a mount the method's relations don't allow, a remove while another method calls it), `warnings` and, when nothing refuses, a `key`. Its description carries the DSL basics
+- `define_method`: Define a method on a kind; `isStatic: true` for the kind itself (1727), otherwise for its individuals (2069)
+- `update_method`: Change a method's `dsl`, `params`, `returns` or `description` (not its name, kind or side)
+- `remove_method`: Remove a method
+
+The writes answer `outcome` `written`, `refused` (nothing written; `reason` `invalid` with `reasons`, or `changed`: preview again) or `uncertain` (check `list_all_methods` before trying again).
+
 ### Raw writes
 Off unless the server runs with `RELICA_MCP_RAW_WRITES=1`: these skip the checks the forms and methods make, so they are neither listed nor callable by default. Calling one while off is an error naming the checked way to do it.
 
@@ -190,7 +200,8 @@ npm run build
 npm test
 
 # Live tests against a running Portal. They write only into an owned
-# collection they create and drop. Each auth mode runs only if its
+# collection they create and drop, plus, with an admin account, test methods
+# they remove. Each auth mode runs only if its
 # credentials are set: RELICA_EMAIL + RELICA_PASSWORD, RELICA_API_TOKEN;
 # RELICA_BASE_URL defaults to http://localhost:2204
 npm run test:live
