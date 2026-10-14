@@ -11,11 +11,14 @@ import { readFileSync } from "node:fs";
 import {
   buildHybridSearchParams,
   SearchTextOptions,
+  searchTermOf,
   toSearchResult,
   unwrapPortal,
 } from "./search.js";
-import { buildPreviewBody, describeModelType, MODEL_TYPES } from "./modelling.js";
+import { buildPreviewBody, buildSubmitBody, describeModelType, MODEL_TYPES } from "./modelling.js";
 import { buildCommitBody, buildScriptBody, MAX_SCRIPT_STEPS } from "./methods.js";
+import { isRawWrite, rawWriteRefusal, rawWritesEnabled, visibleTools } from "./raw-writes.js";
+import { DEFINING_ROOTS, definingRelations, ungroundingRefusal } from "./grounding.js";
 
 // Configuration interface
 interface RelicaConfig {
@@ -269,6 +272,34 @@ class RelicaAPIClient {
     return response.data;
   }
 
+  private definingRelationsCache?: Set<number>;
+
+  /**
+   * Refuses (throws) to delete a thing's last visible defining fact unless
+   * confirmUngrounding is set; see src/grounding.ts.
+   */
+  async guardGrounding(lh_object_uid: number, rel_type_uid: number, rh_object_uid: number) {
+    if (!this.definingRelationsCache) {
+      const cones = [];
+      for (const root of DEFINING_ROOTS) {
+        cones.push((await this.getSubtypesCone(String(root))).cone ?? []);
+      }
+      this.definingRelationsCache = definingRelations(cones);
+    }
+    if (!this.definingRelationsCache.has(Number(rel_type_uid))) return;
+    const facts = [];
+    for (const root of DEFINING_ROOTS) {
+      facts.push(...((await this.getRelatedSubtypesCone(lh_object_uid, root)).facts ?? []));
+    }
+    const unique = [...new Map(facts.map((fact: any) => [String(fact.fact_uid), fact])).values()];
+    const refusal = ungroundingRefusal(
+      { lh_object_uid, rel_type_uid, rh_object_uid },
+      this.definingRelationsCache,
+      unique
+    );
+    if (refusal) throw new Error(refusal);
+  }
+
   async unrelateFact(lh_object_uid: number, rel_type_uid: number, rh_object_uid: number) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/fact/unrelate", {
@@ -276,7 +307,7 @@ class RelicaAPIClient {
       rel_type_uid,
       rh_object_uid,
     });
-    return response.data;
+    return unwrapPortal(response.data);
   }
 
   async getRelatedSubtypesCone(lh_object_uid: number, rel_type_uid: number) {
@@ -382,6 +413,15 @@ class RelicaAPIClient {
     await this.ensureAuthenticated();
     const response = await this.client.post("/model/preview", body);
     return unwrapPortal(response.data);
+  }
+
+  // Not through unwrapPortal: every outcome is HTTP 201, and `refused` and
+  // `uncertain` carry success:false, so the caller reads `outcome` instead.
+  async submitModel(modelType: unknown, payload: unknown, previewKey: unknown) {
+    const body = buildSubmitBody(modelType, payload, previewKey);
+    await this.ensureAuthenticated();
+    const response = await this.client.post("/model/submit", body);
+    return response.data;
   }
 
   async persistModel(factDrafts: any[]) {
@@ -541,28 +581,25 @@ const server = new Server(
     capabilities: {
       tools: {},
     },
-    instructions: `RELICA is a semantic knowledge graph built on Gellish. All knowledge is stored as facts (subject-predicate-object triples). Relations and aspects are full entities with their own UIDs, not edge labels or key-value pairs.
+    instructions: `RELICA is a semantic knowledge graph built on Gellish. All knowledge is facts (subject-predicate-object triples). Relations and aspects are entities with their own UIDs, not edge labels or key-value pairs.
 
-STRUCTURE: Kind hierarchy (taxonomic spine) via relation 1146 (specialization). Root is 730000 (anything). Individuals attach to kinds via 1225 (classification). All other relations are lateral connections.
+STRUCTURE: kinds form a taxonomy via 1146 (specialization), rooted at 730000 (anything). Individuals attach to kinds via 1225 (classification). Other relations are lateral. get_entity_type tells kind from individual.
 
-QUINTESSENTIAL TYPES — six roots that determine method dispatch:
+QUINTESSENTIAL TYPES decide which methods apply (get_entity_category):
   730044 physical object | 790229 aspect | 193671 occurrence
-  160170 role | 2850 relation | 790123 state
-Inferred via the 1146/1225 chain; get_entity_category retrieves it ('information' 970002 is reported separately but dispatches as aspect).
+  160170 role | 2850 relation | 790123 state ('information' 970002 counts as aspect)
 
-KIND vs INDIVIDUAL: 1146 fact → kind (type/class). 1225 fact → individual (instance). Use get_entity_type to check.
+READING: search_text in plain words first (it finds by name or meaning; values like colours or units only via valuesOf) → get_entity_category → get_model → list_methods. get_specialization_hierarchy walks the taxonomy; get_all_related_facts gives lateral facts (no 1146); get_facts_relating_entities connects two. Unsure what a UID means? search_by_uid.
 
-KEY PREDICATES: 1146 specialization (kind→parent) | 1225 classification (individual→kind) | 1727 aspect possession (entity→aspect)
+WRITING takes one of two checked paths:
+- VOCABULARY (kinds, supertypes, defining aspects, values): describe_model_type → preview_model → review → submit_model, or the createKind / defineRelationKind methods.
+- INDIVIDUALS and edits: list_methods (forIndividuals on the kind) → dry_run_script → review → commit_script. reclassify, changeSupertype, rename and the remove methods change what exists. invoke_method = one unreviewed step.
+- Never mint a kind while modelling individuals: classify under the most specific existing kind that is certainly true, and keep the source's word as the description.
+- A refusal means fix the input; never get around it with raw facts.
+- If no method or payload fits, say so and name the gap.
 
-TRAVERSAL PATTERN: search_text (find UIDs; one ranked hit per thing with nature, category, parents; values like colours/units only via valuesOf) → get_entity_category (quintessential type) → get_model (full structure) → list_methods (what it offers). get_specialization_hierarchy walks the taxonomy. get_all_related_facts: lateral facts (no 1146; [] if taxonomy-only). get_facts_relating_entities connects two entities.
-
-WRITING INDIVIDUALS: list_methods (forIndividuals on the kind) → dry_run_script → review → commit_script. invoke_method = one step, unreviewed.
-
-SELF-DESCRIBING: unsure what a UID means? Look it up: search_by_uid or get_model.
-
-ASPECTS: Properties are entities, not key-value pairs. A qualified aspect (color=blue) is: entity →1727→ aspect-entity →1225→ color-kind →5020→ blue-value. Quantified aspects use 5025 with a unit-of-measure.
-
-RELATIONS: Relation kinds define role-1 (4731) and role-2 (4733) positions. Relations may have synonyms (1981) and inverse phrases (1986) that reverse LH/RH.`,
+ASPECTS: entity →1727→ aspect →1225→ aspect kind; its value via 5020 (qualitative) or 5025 with a unit (quantitative).
+RELATIONS: relation kinds define role-1 (4731) and role-2 (4733); synonyms 1981, inverse phrases 1986 (reverse LH/RH).`,
   }
 );
 
@@ -576,10 +613,13 @@ const config: RelicaConfig = {
 
 const client = new RelicaAPIClient(config);
 
+// Raw write tools are listed and callable only with RELICA_MCP_RAW_WRITES=1.
+const rawWrites = rawWritesEnabled(process.env);
+
 // Register tools
 server.setRequestHandler(ListToolsRequestSchema, async () => {
   return {
-    tools: [
+    tools: visibleTools([
       // Search tools
       {
         name: "search_text",
@@ -590,6 +630,10 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             searchTerm: {
               type: "string",
               description: "Any name of the thing (its own name, a synonym, abbreviation, code or symbol), or a short description of it. Typos are tolerated.",
+            },
+            query: {
+              type: "string",
+              description: "Same as searchTerm; pass one of them.",
             },
             limit: {
               type: "integer",
@@ -612,7 +656,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               description: "Only names stored in this collection match (global/library names drop out). Must be one of your collections, or the call errors.",
             },
           },
-          required: ["searchTerm"],
         },
       },
       {
@@ -780,7 +823,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "relate_fact",
-        description: "Create a single fact (subject-predicate-object triple). The rel_type_uid must be a valid relation UID — use search_text or get_subtypes_cone on 2850 to discover relation types. Core bootstrapping predicates: 1146 (specialization), 1225 (classification), 1727 (aspect possession). Use submit_fact_batch instead when asserting multiple facts.",
+        description: "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Create a single fact (subject-predicate-object triple). The rel_type_uid must be a valid relation UID — use search_text or get_subtypes_cone on 2850 to discover relation types. Core bootstrapping predicates: 1146 (specialization), 1225 (classification), 1727 (aspect possession). Use submit_fact_batch instead when asserting multiple facts.",
         inputSchema: {
           type: "object",
           properties: {
@@ -818,7 +861,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "unrelate_fact",
-        description: "Delete an existing fact (subject-predicate-object triple). Use get_model or get_classified_facts first to confirm the fact exists before deleting. Requires the exact lh_object_uid, rel_type_uid, and rh_object_uid of the fact to remove.",
+        description: "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Delete an existing fact (subject-predicate-object triple). Use get_model or get_classified_facts first to confirm the fact exists before deleting. Requires the exact lh_object_uid, rel_type_uid, and rh_object_uid of the fact to remove. It matches by triple, not fact UID: if the triple exists twice, it deletes either one. It refuses to delete a thing's last defining fact (a specialization 1146, classification 1225 or a subtype, with the thing as LH), which would leave it with no supertype or classification; use the reclassify / changeSupertype methods instead, or confirmUngrounding.",
         inputSchema: {
           type: "object",
           properties: {
@@ -833,6 +876,10 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             rh_object_uid: {
               type: "number",
               description: "Right-hand object UID",
+            },
+            confirmUngrounding: {
+              type: "boolean",
+              description: "Delete even when this is the thing's last defining fact, leaving it ungrounded.",
             },
           },
           required: ["lh_object_uid", "rel_type_uid", "rh_object_uid"],
@@ -891,7 +938,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "submit_fact_batch",
         description:
-          "Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: 101, rel_type_uid: 1225, rh_object_uid: 730044 }, { lh_object_uid: 102, rel_type_uid: 1146, rh_object_uid: 730044 }]. UIDs 1-100 are temporary: each becomes one new UID across the batch. To write a preview_model preview, pass its facts as-is.",
+          "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: 101, rel_type_uid: 1225, rh_object_uid: 730044 }, { lh_object_uid: 102, rel_type_uid: 1146, rh_object_uid: 730044 }]. UIDs 1-100 are temporary: each becomes one new UID across the batch.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1103,7 +1150,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "scaffold_model",
         description:
-          "Step 1 of the raw-draft path (for typed modelling forms use preview_model instead): transforms a domain object into fact drafts without persisting. Requires `spec` (PullSpec defining structure) and `payload` (values + entity UIDs). New entities need `_uid` in range 1-99 (temp, resolved at persist). Use `spec._type: [relUid, targetUid]` to set the root classification/specialization fact. KIND CREATION: spec `{ _type: [1146, 730044], name: { _field: \"lh_object_name\" } }` with payload `{ _uid: 1, name: \"note\" }` produces a specialization-of-physical-object draft. INDIVIDUAL CREATION: use `_type: [1225, kindUid]`. Common parent UIDs: 730044 (physical object), 790229 (aspect), 193671 (occurrence). Commit the drafts with persist_model.",
+          "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Step 1 of the raw-draft path (for typed modelling forms use preview_model instead): transforms a domain object into fact drafts without persisting. Requires `spec` (PullSpec defining structure) and `payload` (values + entity UIDs). New entities need `_uid` in range 1-99 (temp, resolved at persist). Use `spec._type: [relUid, targetUid]` to set the root classification/specialization fact. KIND CREATION: spec `{ _type: [1146, 730044], name: { _field: \"lh_object_name\" } }` with payload `{ _uid: 1, name: \"note\" }` produces a specialization-of-physical-object draft. INDIVIDUAL CREATION: use `_type: [1225, kindUid]`. Common parent UIDs: 730044 (physical object), 790229 (aspect), 193671 (occurrence). Commit the drafts with persist_model.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1145,12 +1192,13 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         name: "preview_model",
         description:
           "Preview what a modelling form payload would write, without writing anything. Takes a modelType and its payload, the typed shapes Viewfinder's modelling forms send. Get the shape and field meanings from describe_model_type first: Clarity2 refuses a payload that doesn't match its schema, naming each bad field.\n" +
-          "Answers {modelType, facts, validation, factCheck}:\n" +
+          "Answers {modelType, facts, validation, factCheck, key}:\n" +
           "- facts: the rows that would be written.\n" +
           "- validation: Clarity2's errors and warnings, e.g. 'Pick the relation.'; errors block the write and leave facts empty.\n" +
           "- factCheck: Archivist's dry run, only once validation passes (status checked | unavailable); rejected rows carry reasons.\n" +
-          "PAYLOADS: every payload needs meta: {collection: {uid, name}}, the collection the facts go to (list yours with get_entity_collections). New things take temp UIDs 1-100; a UID of 0 is a pick left empty. Refer to existing things by UID; their names come from the graph.\n" +
-          "TO WRITE: pass the preview's facts as-is to submit_fact_batch, which resolves the temp UIDs. scaffold_model / persist_model are a separate raw-draft path.",
+          "- key: identifies these facts; submit_model needs it.\n" +
+          "PAYLOADS: every payload needs meta: {collection: {uid, name}}, the collection the facts go to (list yours with get_entity_collections). New things take temp UIDs 1-99; a UID of 0 is a pick left empty. Refer to existing things by UID; their names come from the graph.\n" +
+          "TO WRITE: review the facts, then call submit_model with the same modelType and payload and this preview's key.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1169,9 +1217,38 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
+        name: "submit_model",
+        description:
+          "WRITE a modelling form payload, checked on the server. Send the modelType and payload you previewed with preview_model, plus that preview's key (required: preview first). Clarity2 previews it again and writes nothing if the payload's validation fails (e.g. 'Pick the relation.'), there are no facts, Archivist rejects a fact, or the facts changed since your preview. Otherwise it writes them all as one batch, authored by you, into meta.collection: your default or one you own (isDefault / isOwned in get_entity_collections).\n" +
+          "Read outcome, not success:\n" +
+          "- written: preview, the written facts and factIds; temp UIDs became new UIDs.\n" +
+          "- refused: reasons; nothing was written. Fix the payload and preview again. A refusal because the facts changed carries the fresh preview and its key: review it before submitting with that key.\n" +
+          "- uncertain: the write didn't answer in time and may have happened. Look the new things up before submitting again, or they will be made twice.\n" +
+          "Only a denied collection (403) or a malformed request (400) is an error.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            modelType: {
+              type: "string",
+              enum: MODEL_TYPES,
+              description: "As previewed.",
+            },
+            payload: {
+              type: "object",
+              description: "As previewed.",
+            },
+            previewKey: {
+              type: "string",
+              description: "The key from preview_model's answer for this same payload.",
+            },
+          },
+          required: ["modelType", "payload", "previewKey"],
+        },
+      },
+      {
         name: "persist_model",
         description:
-          "Step 2 of the raw-draft path: commit scaffold_model's fact drafts using upsert logic. This is a write operation — facts become part of the knowledge graph. To write a preview_model preview, use submit_fact_batch instead.",
+          "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Step 2 of the raw-draft path: commit scaffold_model's fact drafts using upsert logic. This is a write operation — facts become part of the knowledge graph. To write a preview_model preview, use submit_model instead.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1410,7 +1487,7 @@ Query examples:
           properties: {},
         },
       },
-    ],
+    ], rawWrites),
   };
 });
 
@@ -1420,6 +1497,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
     const a = args as any; // Type helper
 
+    if (!rawWrites && isRawWrite(name)) {
+      throw new Error(rawWriteRefusal(name));
+    }
+
     switch (name) {
       // Search tools
       case "search_text":
@@ -1428,7 +1509,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             {
               type: "text",
               text: JSON.stringify(
-                await client.searchText(a.searchTerm, {
+                await client.searchText(searchTermOf(a), {
                   limit: a.limit,
                   kindUID: a.kindUID,
                   individualsOf: a.individualsOf,
@@ -1587,6 +1668,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
 
       case "unrelate_fact":
+        if (a.confirmUngrounding !== true) {
+          await client.guardGrounding(a.lh_object_uid, a.rel_type_uid, a.rh_object_uid);
+        }
         return {
           content: [
             {
@@ -1769,6 +1853,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               type: "text",
               text: JSON.stringify(
                 await client.previewModel(a.modelType, a.payload),
+                null,
+                2
+              ),
+            },
+          ],
+        };
+
+      case "submit_model":
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                await client.submitModel(a.modelType, a.payload, a.previewKey),
                 null,
                 2
               ),

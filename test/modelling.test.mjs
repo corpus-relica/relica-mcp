@@ -1,7 +1,7 @@
 // Unit tests for src/modelling.ts (run against the build: npm test).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildPreviewBody, describeModelType, MODEL_TYPES } from "../dist/modelling.js";
+import { buildPreviewBody, buildSubmitBody, describeModelType, MODEL_TYPES } from "../dist/modelling.js";
 import { MODELLING_SCHEMAS } from "../dist/modelling-schemas.js";
 
 const meta = { collection: { uid: 1049, name: "demo" } };
@@ -54,6 +54,28 @@ describe("buildPreviewBody", () => {
     for (const payload of [null, undefined, "x", [1]]) {
       assert.throws(() => buildPreviewBody("name", payload), /payload must be an object/);
     }
+  });
+});
+
+describe("buildSubmitBody", () => {
+  const payload = { thing: 1, relation: 1981, name: "R&D", language: 0, meta };
+
+  it("is the preview body plus the preview's key", () => {
+    assert.deepEqual(buildSubmitBody("name", payload, "k1"), {
+      model: { ...payload, modelType: "name" },
+      previewKey: "k1",
+    });
+  });
+
+  it("refuses a missing or empty key", () => {
+    for (const key of [undefined, null, "", 5]) {
+      assert.throws(() => buildSubmitBody("name", payload, key), /previewKey is required/, JSON.stringify(key));
+    }
+  });
+
+  it("checks the payload as the preview does", () => {
+    assert.throws(() => buildSubmitBody("kind", payload, "k1"), /Unknown modelType/);
+    assert.throws(() => buildSubmitBody("name", null, "k1"), /payload must be an object/);
   });
 });
 

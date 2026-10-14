@@ -8,9 +8,10 @@ This MCP exposes your Relica API as tools that Claude can use:
 
 - **Search**: Ranked, typo-tolerant name search (one hit per thing) and UID lookup
 - **Entity Operations**: Resolve, delete, get hierarchies and classifications
-- **Fact Operations**: Create/delete relationships, query fact triples, manage classifications
-- **Model Operations**: Pull/push semantic models, scaffold domain objects, persist facts
+- **Fact Operations**: Query fact triples and classifications
+- **Model Operations**: Pull semantic models; preview a modelling form payload and submit it through the server's checks
 - **Methods**: List an entity's methods, dry-run calls and scripts, commit a reviewed script
+- **Checked writes only**: tools that write raw facts are off unless `RELICA_MCP_RAW_WRITES=1`
 - **Collections**: Create, empty and drop collections you own, a place for experiments
 - **Kinds**: Query and filter entity kinds (types)
 - **Environment**: Retrieve environment information
@@ -30,6 +31,11 @@ The MCP server requires three environment variables:
 - `RELICA_BASE_URL`: Your Relica API base URL (default: `http://localhost:3000`)
 - `RELICA_EMAIL`: Your Relica account email
 - `RELICA_PASSWORD`: Your Relica account password
+
+Optional:
+
+- `RELICA_API_TOKEN`: Sign in with an API token instead of email and password
+- `RELICA_MCP_RAW_WRITES`: `1` (or `true`) lists and allows the raw write tools (see [Raw writes](#raw-writes)). Leave it unset for agents
 
 ### For Claude Desktop
 
@@ -89,10 +95,7 @@ Add to Cline MCP settings:
 
 ### Fact Operations
 - `get_classified_facts`: Get classification facts for an entity
-- `relate_fact`: Create relationship between two entities (semantic triple)
-- `unrelate_fact`: Delete relationship between entities
 - `get_related_subtypes_cone`: Get facts within relation type's subtype cone
-- `submit_fact_batch`: Persist batch of facts (temp UIDs 1-100 become new UIDs; also writes a `preview_model` preview)
 - `get_subtypes`: Get direct subtype relationships
 - `get_subtypes_cone`: Get complete subtype hierarchy
 
@@ -106,14 +109,10 @@ Add to Cline MCP settings:
 
 ### Modelling (typed form payloads)
 - `describe_model_type`: List the 18 form payload types, or give one type's JSON Schema and field meanings
-- `preview_model`: Preview the facts a form payload (`modelType` + `payload`) would write, with Clarity2's validation and Archivist's dry-run fact check; nothing is written
-- To write a preview, pass its `facts` to `submit_fact_batch`
+- `preview_model`: Preview the facts a form payload (`modelType` + `payload`) would write, with Clarity2's validation, Archivist's dry-run fact check and a `key`; nothing is written
+- `submit_model`: Write a previewed payload. Send the same `modelType` and `payload` with the preview's `key` (required). Clarity2 previews it again and writes nothing if validation fails, there are no facts, Archivist rejects a fact, or the facts changed since the preview. `outcome` is `written` (`factIds`), `refused` (`reasons`) or `uncertain` (look before submitting again)
 
-Every payload needs `meta.collection: {uid, name}`, the collection its facts go to.
-
-### Raw drafts
-- `scaffold_model`: Transform domain object to fact drafts
-- `persist_model`: Persist fact drafts to database (upsert)
+Every payload needs `meta.collection: {uid, name}`, the collection its facts go to: your default or one you own. New things take temporary UIDs 1–99.
 
 ### Methods
 Methods are defined in the graph. The checked way to write individuals is a script: list the methods, dry-run the script, review it, commit it.
@@ -126,6 +125,15 @@ Methods are defined in the graph. The checked way to write individuals is a scri
 - `invoke_method`: Call one method and write what it does, all or nothing, checked like Submit (a one-step script without the review)
 
 A dry run's new UIDs are burned: the commit mints different ones. `collectionUid` must be your default or a collection you own.
+
+### Raw writes
+Off unless the server runs with `RELICA_MCP_RAW_WRITES=1`: these skip the checks the forms and methods make, so they are neither listed nor callable by default. Calling one while off is an error naming the checked way to do it.
+
+- `relate_fact`: Create one fact (semantic triple)
+- `unrelate_fact`: Delete a fact by its triple. Refuses to delete a thing's last defining fact (1146, 1225 or a subtype, thing as LH) unless `confirmUngrounding`
+- `submit_fact_batch`: Persist a batch of facts (temp UIDs 1–100 become new UIDs)
+- `scaffold_model`: Transform domain object to fact drafts
+- `persist_model`: Persist fact drafts to database (upsert)
 
 ### Collections
 - `create_collection`: A private collection you own
@@ -158,8 +166,9 @@ Claude: [uses search_text with "m", valuesOf: 1733]
 User: "Show me the semantic model for entity 1000000022"
 Claude: [uses get_model with uid: 1000000022]
 
-User: "Create a relationship: entity 123 'is classified as' entity 456"
-Claude: [uses relate_fact with lh_object_uid: 123, rel_type_uid: 1225, rh_object_uid: 456]
+User: "Add 'R&D' as a synonym of research and development"
+Claude: [uses describe_model_type for "name", preview_model, then submit_model
+         with the preview's key]
 
 User: "Make a cart with a wheel as its part, in a scratch collection"
 Claude: [uses create_collection, list_methods with forIndividuals, dry_run_script
@@ -176,7 +185,7 @@ npm run dev
 npm run build
 
 # Unit tests, including the 2KB byte budget for the instructions and every
-# tool description
+# tool description (raw writes on and off)
 npm test
 
 # Live tests against a running Portal. They write only into an owned
@@ -203,7 +212,9 @@ npm start
 
 **Tool Not Found**: After config changes, restart Claude Desktop/Cline completely.
 
-**Long script commits**: `dry_run_script` and `commit_script` can take up to 120 s on the server. The server sets no HTTP timeout of its own; if your MCP client cuts a tool call off sooner, raise its tool-call timeout. A `commit_script` cut off this way may still have committed: check the graph before committing again.
+**Long script commits**: `dry_run_script`, `commit_script` and `submit_model` can take up to 120 s on the server. The server sets no HTTP timeout of its own; if your MCP client cuts a tool call off sooner, raise its tool-call timeout. A `commit_script` or `submit_model` cut off this way may still have written: check the graph before trying again.
+
+**A write tool is missing**: `relate_fact`, `unrelate_fact`, `submit_fact_batch`, `scaffold_model` and `persist_model` are off by default. Write through `submit_model` or the method scripts, or set `RELICA_MCP_RAW_WRITES=1` for admin work.
 
 ## Architecture
 

@@ -36,6 +36,25 @@ export function buildPreviewBody(
   return { model: { ...payload, modelType } };
 }
 
+/**
+ * Body for POST /model/submit: the preview body plus the `key` of the preview
+ * the caller reviewed. Portal takes the key as optional; here it is required,
+ * so nothing is written that wasn't previewed (Clarity2 refuses the submit if
+ * the facts changed since).
+ */
+export function buildSubmitBody(
+  modelType: unknown,
+  payload: unknown,
+  previewKey: unknown
+): { model: Record<string, unknown>; previewKey: string } {
+  if (typeof previewKey !== "string" || previewKey.length === 0) {
+    throw new Error(
+      "previewKey is required: the `key` from preview_model's answer for this same payload"
+    );
+  }
+  return { ...buildPreviewBody(modelType, payload), previewKey };
+}
+
 /** The first paragraph of a type's description, on one line. */
 function summary(description: string): string {
   return description.split(/\n\s*\n/)[0].replace(/\s+/g, " ").trim();

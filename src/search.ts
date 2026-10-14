@@ -14,6 +14,26 @@ export interface SearchTextOptions {
 }
 
 /**
+ * search_text's term: `searchTerm`, or `query`, which agents reach for first
+ * (and is Portal's own name for it). Both may be given only if they agree.
+ */
+export function searchTermOf(args: { searchTerm?: unknown; query?: unknown }): string {
+  const { searchTerm, query } = args ?? {};
+  const given = [searchTerm, query].filter((value) => value !== undefined && value !== null);
+  if (given.length === 0) {
+    throw new Error("searchTerm is required (query works too)");
+  }
+  if (given.length === 2 && searchTerm !== query) {
+    throw new Error("Pass searchTerm or query, not two different terms");
+  }
+  const term = given[0];
+  if (typeof term !== "string" || term.trim() === "") {
+    throw new Error(`searchTerm must be a non-empty string, got ${JSON.stringify(term)}`);
+  }
+  return term;
+}
+
+/**
  * Query params for GET /generalSearch/hybrid (Portal's parseHybridSearchParams).
  * `kindUID` and `individualsOf` become the `constraint` / `individuals-of`
  * filter, sent as a JSON string; params left unset are omitted.

@@ -3,7 +3,7 @@
 //   sign-in:   RELICA_EMAIL + RELICA_PASSWORD
 //   API token: RELICA_API_TOKEN
 // RELICA_BASE_URL defaults to http://localhost:2204. Nothing is written outside
-// one owned collection that the "method path" block creates and drops.
+// one owned collection that the "writing" block creates and drops.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -26,10 +26,12 @@ const MODES = [
   },
 ];
 
-/** The MCP server on stdio, with only one auth mode's credentials. */
+/** The MCP server on stdio, with only one auth mode's credentials (and raw writes off unless given). */
 function startServer(authEnv) {
   const env = { ...process.env, RELICA_BASE_URL: BASE_URL };
-  for (const key of ["RELICA_EMAIL", "RELICA_PASSWORD", "RELICA_API_TOKEN"]) delete env[key];
+  for (const key of ["RELICA_EMAIL", "RELICA_PASSWORD", "RELICA_API_TOKEN", "RELICA_MCP_RAW_WRITES"]) {
+    delete env[key];
+  }
   Object.assign(env, authEnv);
 
   const child = spawn("node", [SERVER], { env, stdio: ["pipe", "pipe", "ignore"] });
@@ -63,6 +65,8 @@ function startServer(authEnv) {
         capabilities: {},
         clientInfo: { name: "relica-mcp-live-test", version: "0" },
       }),
+    /** The tools the server lists. */
+    tools: async () => (await rpc("tools/list", {})).result.tools,
     /** A tool's answer: `{ isError, text, json }` (json when the text parses). */
     call: async (name, args) => {
       const { result } = await rpc("tools/call", { name, arguments: args });
@@ -91,6 +95,19 @@ for (const mode of MODES) {
       await server.init();
     });
     after(() => server?.stop());
+
+    it("doesn't list or run raw writes unless RELICA_MCP_RAW_WRITES is set", async () => {
+      const names = (await server.tools()).map((tool) => tool.name);
+      assert.ok(names.includes("submit_model") && !names.includes("relate_fact"), JSON.stringify(names));
+      const refused = await server.call("submit_fact_batch", { facts: [] });
+      assert.equal(refused.isError, true);
+      assert.match(refused.text, /RELICA_MCP_RAW_WRITES=1/);
+    });
+
+    it("takes query in place of searchTerm", async () => {
+      const hits = await search({ query: "tempreature" });
+      assert.ok(hits.some((h) => h.name === "temperature"), JSON.stringify(hits.map((h) => h.name)));
+    });
 
     it("finds temperature despite a typo", async () => {
       const hits = await search({ searchTerm: "tempreature" });
@@ -219,9 +236,10 @@ for (const mode of MODES) {
       });
     });
 
-    describe("method path", () => {
+    describe("writing", () => {
       // Writes only into this owned collection, dropped in after() even when a test fails.
       let collectionUid;
+      let wheelUid;
       const run = Date.now();
       const create = (name) => ({ target: 730044, method: "create", args: { name, kindUid: 730044 } });
       const steps = [
@@ -298,6 +316,66 @@ for (const mode of MODES) {
         assert.equal(committed.created.length, 3);
         // A dry run's UIDs are burned: the commit mints new ones
         assert.notEqual(committed.steps[0].values.newEntity, dry.steps[0].values.newEntity);
+        wheelUid = committed.steps[0].values.newEntity;
+      });
+
+      it("guards a thing's last classification in raw mode", async () => {
+        assert.ok(wheelUid, "the commit test made a wheel");
+        const raw = startServer({ ...mode.env, RELICA_MCP_RAW_WRITES: "1" });
+        try {
+          await raw.init();
+          const refused = await raw.call("unrelate_fact", {
+            lh_object_uid: wheelUid,
+            rel_type_uid: 1225,
+            rh_object_uid: 730044,
+          });
+          assert.equal(refused.isError, true);
+          assert.match(refused.text, /last fact you can see that defines/);
+        } finally {
+          raw.stop();
+        }
+      });
+
+      describe("submit_model", () => {
+        const payload = (modelType, fields) => ({
+          modelType,
+          payload: { ...fields, meta: { collection: { uid: collectionUid, name: "relica-mcp live test" } } },
+        });
+        // A synonym for physical object (730044), added in the owned collection
+        const synonym = () => payload("name", { thing: 730044, relation: 1981, name: `relica-mcp live synonym ${run}`, language: 0 });
+        const submitWithItsKey = async (model) => {
+          const preview = await ok("preview_model", model);
+          assert.ok(preview.key, JSON.stringify(preview));
+          return ok("submit_model", { ...model, previewKey: preview.key });
+        };
+
+        it("refuses a key that isn't this preview's, then writes with it", async () => {
+          const stale = await ok("submit_model", { ...synonym(), previewKey: "stale" });
+          assert.equal(stale.outcome, "refused");
+          assert.match(stale.reasons.join("\n"), /changed since you reviewed it/);
+
+          const written = await submitWithItsKey(synonym());
+          assert.equal(written.outcome, "written", JSON.stringify(written));
+          assert.equal(written.factIds.length, 1);
+          assert.equal(Number(written.facts[0].collection_uid), collectionUid);
+        });
+
+        it("refuses an empty pick and a fact Archivist rejects, as data", async () => {
+          const emptyPick = await submitWithItsKey(payload("binary-fact", { left: 40018, relation: 0, expression: "", right: 730044 }));
+          assert.equal(emptyPick.outcome, "refused");
+          assert.ok(emptyPick.reasons.includes("Pick the relation."), JSON.stringify(emptyPick.reasons));
+
+          // building (40018) is presenter of (4996) physical object: role2 can't be played
+          const rejected = await submitWithItsKey(payload("binary-fact", { left: 40018, relation: 4996, expression: "is presenter of", right: 730044 }));
+          assert.equal(rejected.outcome, "refused");
+          assert.match(rejected.reasons.join("\n"), /can't play role2/);
+        });
+
+        it("requires the preview's key", async () => {
+          const answer = await server.call("submit_model", synonym());
+          assert.equal(answer.isError, true);
+          assert.match(answer.text, /previewKey is required/);
+        });
       });
 
       it("empties, then drops, the collection", async () => {

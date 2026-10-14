@@ -5,9 +5,26 @@ import {
   buildHybridSearchParams,
   SEARCH_DEFAULT_LIMIT,
   SEARCH_MAX_LIMIT,
+  searchTermOf,
   toSearchResult,
   unwrapPortal,
 } from "../dist/search.js";
+
+describe("searchTermOf", () => {
+  it("takes searchTerm, or query in its place", () => {
+    assert.equal(searchTermOf({ searchTerm: "pump" }), "pump");
+    assert.equal(searchTermOf({ query: "pump" }), "pump");
+    assert.equal(searchTermOf({ searchTerm: "pump", query: "pump" }), "pump");
+  });
+
+  it("refuses neither, two different terms, or an empty one", () => {
+    assert.throws(() => searchTermOf({}), /searchTerm is required \(query works too\)/);
+    assert.throws(() => searchTermOf(undefined), /searchTerm is required/);
+    assert.throws(() => searchTermOf({ searchTerm: "pump", query: "valve" }), /not two different terms/);
+    assert.throws(() => searchTermOf({ query: " " }), /non-empty string/);
+    assert.throws(() => searchTermOf({ searchTerm: 5 }), /non-empty string/);
+  });
+});
 
 describe("buildHybridSearchParams", () => {
   it("sends searchTerm as query with the default limit", () => {
