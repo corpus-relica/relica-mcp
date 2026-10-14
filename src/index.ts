@@ -980,7 +980,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "submit_fact_batch",
         description:
-          "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: 101, rel_type_uid: 1225, rh_object_uid: 730044 }, { lh_object_uid: 102, rel_type_uid: 1146, rh_object_uid: 730044 }]. UIDs 1-100 are temporary: each becomes one new UID across the batch.",
+          "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: 101, rel_type_uid: 1225, rh_object_uid: 730044 }, { lh_object_uid: 102, rel_type_uid: 1146, rh_object_uid: 730044 }]. UIDs 1-99 are temporary: each becomes one new UID across the batch; 0 and 100 up name existing things.",
         inputSchema: {
           type: "object",
           properties: {

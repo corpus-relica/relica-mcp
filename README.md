@@ -131,7 +131,7 @@ Off unless the server runs with `RELICA_MCP_RAW_WRITES=1`: these skip the checks
 
 - `relate_fact`: Create one fact (semantic triple)
 - `unrelate_fact`: Delete a fact by its triple. Refuses to delete a thing's last defining fact (1146, 1225 or a subtype, thing as LH) unless `confirmUngrounding`
-- `submit_fact_batch`: Persist a batch of facts (temp UIDs 1–100 become new UIDs)
+- `submit_fact_batch`: Persist a batch of facts (temp UIDs 1–99 become new UIDs)
 - `scaffold_model`: Transform domain object to fact drafts
 - `persist_model`: Persist fact drafts to database (upsert)
 - `delete_entity`: Delete whole things and every fact they take part in. Without `confirm: true` it only reports the visible facts that would go. Archivist refuses a delete that would leave another thing with no supertype or classification while other facts still mention it
