@@ -134,6 +134,7 @@ Off unless the server runs with `RELICA_MCP_RAW_WRITES=1`: these skip the checks
 - `submit_fact_batch`: Persist a batch of facts (temp UIDs 1–100 become new UIDs)
 - `scaffold_model`: Transform domain object to fact drafts
 - `persist_model`: Persist fact drafts to database (upsert)
+- `delete_entity`: Delete whole things and every fact they take part in. Without `confirm: true` it only reports the visible facts that would go. Archivist refuses a delete that would leave another thing with no supertype or classification while other facts still mention it
 
 ### Collections
 - `create_collection`: A private collection you own
@@ -214,7 +215,7 @@ npm start
 
 **Long script commits**: `dry_run_script`, `commit_script` and `submit_model` can take up to 120 s on the server. The server sets no HTTP timeout of its own; if your MCP client cuts a tool call off sooner, raise its tool-call timeout. A `commit_script` or `submit_model` cut off this way may still have written: check the graph before trying again.
 
-**A write tool is missing**: `relate_fact`, `unrelate_fact`, `submit_fact_batch`, `scaffold_model` and `persist_model` are off by default. Write through `submit_model` or the method scripts, or set `RELICA_MCP_RAW_WRITES=1` for admin work.
+**A write tool is missing**: `relate_fact`, `unrelate_fact`, `submit_fact_batch`, `scaffold_model`, `persist_model` and `delete_entity` are off by default. Write through `submit_model` or the method scripts, or set `RELICA_MCP_RAW_WRITES=1` for admin work.
 
 ## Architecture
 

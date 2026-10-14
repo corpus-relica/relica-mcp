@@ -99,9 +99,12 @@ for (const mode of MODES) {
     it("doesn't list or run raw writes unless RELICA_MCP_RAW_WRITES is set", async () => {
       const names = (await server.tools()).map((tool) => tool.name);
       assert.ok(names.includes("submit_model") && !names.includes("relate_fact"), JSON.stringify(names));
-      const refused = await server.call("submit_fact_batch", { facts: [] });
-      assert.equal(refused.isError, true);
-      assert.match(refused.text, /RELICA_MCP_RAW_WRITES=1/);
+      assert.ok(!names.includes("delete_entity"), JSON.stringify(names));
+      for (const [name, args] of [["submit_fact_batch", { facts: [] }], ["delete_entity", { uids: [730044], confirm: true }]]) {
+        const refused = await server.call(name, args);
+        assert.equal(refused.isError, true);
+        assert.match(refused.text, /RELICA_MCP_RAW_WRITES=1/);
+      }
     });
 
     it("takes query in place of searchTerm", async () => {
@@ -331,6 +334,52 @@ for (const mode of MODES) {
           });
           assert.equal(refused.isError, true);
           assert.match(refused.text, /last fact you can see that defines/);
+        } finally {
+          raw.stop();
+        }
+      });
+
+      it("deletes whole things in raw mode, reporting first and refusing to leave one undefined", async () => {
+        const raw = startServer({ ...mode.env, RELICA_MCP_RAW_WRITES: "1" });
+        try {
+          await raw.init();
+          const collection = { collection_uid: collectionUid, collection_name: `relica-mcp live test ${run}` };
+          const name = (what) => `relica-mcp live ${what} ${run}`;
+          const batch = await raw.call("submit_fact_batch", {
+            facts: [
+              { lh_object_uid: 1, lh_object_name: name("gizmo"), rel_type_uid: 1146, rh_object_uid: 730044, partial_definition: "a test kind", full_definition: "a test kind", ...collection },
+              { lh_object_uid: 2, lh_object_name: name("mini gizmo"), rel_type_uid: 1146, rh_object_uid: 1, partial_definition: "a smaller test kind", full_definition: "a smaller test kind", ...collection },
+              { lh_object_uid: 3, lh_object_name: name("my gizmo"), rel_type_uid: 1225, rh_object_uid: 2, ...collection },
+            ],
+          });
+          assert.equal(batch.isError, false, batch.text);
+          const uidOf = (what) => Number(batch.json.facts.find((fact) => fact.lh_object_name === name(what)).lh_object_uid);
+          const [kind, sub, mine] = ["gizmo", "mini gizmo", "my gizmo"].map(uidOf);
+
+          const report = await raw.call("delete_entity", { uids: [kind] });
+          assert.equal(report.isError, false, report.text);
+          assert.equal(report.json.deleted, false);
+          const [gizmo] = report.json.entities;
+          assert.equal(gizmo.name, name("gizmo"));
+          assert.deepEqual([gizmo.own.count, gizmo.pointing.count], [1, 1]);
+          assert.match(gizmo.pointing.facts[0].lh, new RegExp(`^${sub} `));
+
+          // The subtype would be left with no supertype while the individual still mentions it.
+          const refused = await raw.call("delete_entity", { uids: [kind], confirm: true });
+          assert.equal(refused.isError, true);
+          assert.match(refused.text, new RegExp(`would leave "${name("mini gizmo")}" without a supertype or classification`));
+          const still = await raw.call("delete_entity", { uids: [kind] });
+          assert.equal(still.json.entities[0].factCount, 2);
+
+          const deleted = await raw.call("delete_entity", { uids: [kind, sub], confirm: true });
+          assert.equal(deleted.isError, false, deleted.text);
+          assert.equal(deleted.json.deleted, true);
+          // The individual's only fact was its classification as the subtype, so it went too.
+          const gone = await raw.call("delete_entity", { uids: [mine] });
+          assert.equal(gone.json.entities[0].factCount, 0);
+          const nothing = await raw.call("delete_entity", { uids: [mine], confirm: true });
+          assert.equal(nothing.isError, true);
+          assert.match(nothing.text, /^Error: Nothing deleted/);
         } finally {
           raw.stop();
         }

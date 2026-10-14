@@ -19,6 +19,7 @@ import { buildPreviewBody, buildSubmitBody, describeModelType, MODEL_TYPES } fro
 import { buildCommitBody, buildScriptBody, MAX_SCRIPT_STEPS } from "./methods.js";
 import { isRawWrite, rawWriteRefusal, rawWritesEnabled, visibleTools } from "./raw-writes.js";
 import { DEFINING_ROOTS, definingRelations, ungroundingRefusal } from "./grounding.js";
+import { deleteReport, deleteUids, nothingToDelete } from "./entity-delete.js";
 
 // Configuration interface
 interface RelicaConfig {
@@ -181,7 +182,29 @@ class RelicaAPIClient {
   async deleteEntities(uids: number[]) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/concept/entities/delete", { uids });
-    return response.data;
+    return unwrapPortal(response.data);
+  }
+
+  /**
+   * delete_entity's report for one thing (#27): every fact a delete of it
+   * would take that the caller can see. all-related has both sides but not
+   * the 1146 cone; the cone read adds its own 1146/1726 facts, subtypes the
+   * 1146/1726 facts pointing at it.
+   */
+  async entityDeleteReport(uid: number) {
+    await this.ensureAuthenticated();
+    const [related, own, below] = await Promise.all([
+      this.client.get("/fact/all-related", { params: { uid } }),
+      this.client.get("/fact/related-subtypes-cone", {
+        params: { lh_object_uid: uid, rel_type_uid: 1146 },
+      }),
+      this.client.get("/fact/subtypes", { params: { uid } }),
+    ]);
+    return deleteReport(uid, [
+      unwrapPortal(related.data).facts ?? [],
+      unwrapPortal(own.data).facts ?? [],
+      unwrapPortal(below.data).subtypes ?? [],
+    ]);
   }
 
   async getSpecializationHierarchy(uid: number) {
@@ -883,6 +906,25 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
           },
           required: ["lh_object_uid", "rel_type_uid", "rh_object_uid"],
+        },
+      },
+      {
+        name: "delete_entity",
+        description: "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Delete whole things on purpose: each one and EVERY fact it takes part in, on either side, 1146 included. Without confirm: true it deletes nothing and answers a report per UID, {uid, name, factCount, own, pointing}: its own facts and other things' facts that point at it, each {count, facts} with at most 25 listed. Call it that way first. A thing whose only facts point at a deleted one goes with it (a subtype or individual that hangs only off it). With confirm: true it deletes all the uids or none, and answers {deleted: true, uids, entities} (the reports). Refused: 403 if any of the facts is in a collection you may not delete in (yours: your default and owned ones; an admin: any visible) or one you can't see; when it would leave another thing with no supertype or classification while other facts still mention it (the error names up to three): give them a new one first (reclassify / changeSupertype through dry_run_script then commit_script) or add them to uids; when a UID has no fact you can see. To remove one fact, a part, an aspect or a link, use a method instead.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            uids: {
+              type: "array",
+              items: { type: "number" },
+              description: "The things to delete, together (things deleted in the same call don't count as left undefined)",
+            },
+            confirm: {
+              type: "boolean",
+              description: "true to delete; otherwise only the report",
+            },
+          },
+          required: ["uids"],
         },
       },
       {
@@ -1687,6 +1729,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             },
           ],
         };
+
+      case "delete_entity": {
+        const uids = deleteUids(a.uids);
+        const entities = await Promise.all(uids.map((uid) => client.entityDeleteReport(uid)));
+        let answer: unknown = { deleted: false, entities };
+        if (a.confirm === true) {
+          const nothing = nothingToDelete(entities);
+          if (nothing) throw new Error(nothing);
+          await client.deleteEntities(uids);
+          answer = { deleted: true, uids, entities };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(answer, null, 2) }],
+        };
+      }
 
       case "get_related_subtypes_cone":
         return {

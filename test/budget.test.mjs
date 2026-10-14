@@ -46,7 +46,7 @@ async function listTools(rawWrites) {
   return { init: answers.get(1), tools: answers.get(2).tools };
 }
 
-const RAW = ["relate_fact", "unrelate_fact", "submit_fact_batch", "scaffold_model", "persist_model"];
+const RAW = ["relate_fact", "unrelate_fact", "submit_fact_batch", "scaffold_model", "persist_model", "delete_entity"];
 
 describe("byte budget", () => {
   let off;
