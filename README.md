@@ -139,7 +139,7 @@ Off unless the server runs with `RELICA_MCP_RAW_WRITES=1`: these skip the checks
 ### Collections
 - `create_collection`: A private collection you own
 - `collection_references`: Facts in other collections that use things defined only in this one
-- `empty_collection`: Delete a collection's facts, keep the collection (no reference check)
+- `empty_collection`: Delete a collection's facts, keep the collection; refused while referenced unless `confirmReferences`
 - `drop_collection`: Delete a collection and its facts; refused while referenced unless `confirmReferences`
 
 A non-admin may empty or drop only a collection that is owned, not public and not their default. Dropping undoes only what was added in the collection: a rename, a reclassification or a method's `deprecate:` of things outside it stays.

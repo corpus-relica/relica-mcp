@@ -240,8 +240,9 @@ for (const mode of MODES) {
     });
 
     describe("writing", () => {
-      // Writes only into this owned collection, dropped in after() even when a test fails.
+      // Writes only into owned collections, dropped in after() even when a test fails.
       let collectionUid;
+      let otherUid;
       let wheelUid;
       const run = Date.now();
       const create = (name) => ({ target: 730044, method: "create", args: { name, kindUid: 730044 } });
@@ -260,6 +261,7 @@ for (const mode of MODES) {
         ({ uid: collectionUid } = await ok("create_collection", { name: `relica-mcp live test ${run}` }));
       });
       after(async () => {
+        if (otherUid) await server.call("drop_collection", { uid: otherUid, confirmReferences: true });
         if (collectionUid) await server.call("drop_collection", { uid: collectionUid, confirmReferences: true });
       });
 
@@ -427,14 +429,35 @@ for (const mode of MODES) {
         });
       });
 
-      it("empties, then drops, the collection", async () => {
+      it("refuses to empty or drop a referenced collection unless confirmed, then empties and drops it", async () => {
+        assert.ok(wheelUid, "the commit test made a wheel");
+        ({ uid: otherUid } = await ok("create_collection", { name: `relica-mcp live other ${run}` }));
+        // A gadget in the other collection, part of the wheel defined only in this one
+        const pointer = [
+          { let: "gadget", ...create(`relica-mcp live gadget ${run}`) },
+          { target: "$gadget", method: "makePartOf", args: { wholeUid: wheelUid } },
+        ];
+        const dry = await ok("dry_run_script", { steps: pointer, collectionUid: otherUid });
+        const committed = await ok("commit_script", { steps: pointer, collectionUid: otherUid, key: dry.key });
+        assert.equal(committed.outcome, "committed", JSON.stringify(committed));
+
         const references = await ok("collection_references", { uid: collectionUid });
-        assert.equal(references.count, 0);
-        const emptied = await ok("empty_collection", { uid: collectionUid });
+        assert.ok(references.count >= 1, JSON.stringify(references));
+        for (const name of ["empty_collection", "drop_collection"]) {
+          const refused = await server.call(name, { uid: collectionUid });
+          assert.equal(refused.isError, true, `${name}: ${refused.text}`);
+          assert.match(refused.text, /409[\s\S]*Collection is still referenced/);
+        }
+
+        const emptied = await ok("empty_collection", { uid: collectionUid, confirmReferences: true });
         assert.ok(emptied.deletedFactCount >= 3, JSON.stringify(emptied));
+        // Emptied, it defines nothing, so the drop needs no confirm.
         const dropped = await ok("drop_collection", { uid: collectionUid });
         assert.equal(dropped.deletedCollection.uid, collectionUid);
         collectionUid = undefined;
+        const droppedOther = await ok("drop_collection", { uid: otherUid });
+        assert.equal(droppedOther.deletedCollection.uid, otherUid);
+        otherUid = undefined;
       });
     });
   });
