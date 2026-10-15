@@ -7,10 +7,10 @@ export const SEARCH_MAX_LIMIT = 100;
 
 export interface SearchTextOptions {
   limit?: number;
-  kindUID?: number;
+  kindUid?: number;
   individualsOf?: number;
   valuesOf?: number;
-  collectionUID?: number;
+  collectionUid?: number;
 }
 
 /**
@@ -35,17 +35,18 @@ export function searchTermOf(args: { searchTerm?: unknown; query?: unknown }): s
 
 /**
  * Query params for GET /generalSearch/hybrid (Portal's parseHybridSearchParams).
- * `kindUID` and `individualsOf` become the `constraint` / `individuals-of`
- * filter, sent as a JSON string; params left unset are omitted.
+ * `kindUid` and `individualsOf` become the `constraint` / `individuals-of`
+ * filter, sent as a JSON string; `collectionUid` goes as Portal's `collectionUID`.
+ * Params left unset are omitted.
  */
 export function buildHybridSearchParams(
   searchTerm: string,
   options: SearchTextOptions = {}
 ): Record<string, string | number> {
-  const { limit, kindUID, individualsOf, valuesOf, collectionUID } = options;
+  const { limit, kindUid, individualsOf, valuesOf, collectionUid } = options;
 
-  if (isSet(kindUID) && isSet(individualsOf)) {
-    throw new Error("Pass kindUID or individualsOf, not both");
+  if (isSet(kindUid) && isSet(individualsOf)) {
+    throw new Error("Pass kindUid or individualsOf, not both");
   }
 
   const params: Record<string, string | number> = {
@@ -53,8 +54,8 @@ export function buildHybridSearchParams(
     limit: clampLimit(limit),
   };
 
-  if (isSet(kindUID)) {
-    params.filter = JSON.stringify({ type: "constraint", uid: Number(kindUID) });
+  if (isSet(kindUid)) {
+    params.filter = JSON.stringify({ type: "constraint", uid: Number(kindUid) });
   } else if (isSet(individualsOf)) {
     params.filter = JSON.stringify({
       type: "individuals-of",
@@ -62,7 +63,7 @@ export function buildHybridSearchParams(
     });
   }
   if (isSet(valuesOf)) params.valuesOf = Number(valuesOf);
-  if (isSet(collectionUID)) params.collectionUID = Number(collectionUID);
+  if (isSet(collectionUid)) params.collectionUID = Number(collectionUid);
 
   return params;
 }

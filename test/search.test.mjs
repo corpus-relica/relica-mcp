@@ -46,8 +46,8 @@ describe("buildHybridSearchParams", () => {
     assert.throws(() => buildHybridSearchParams("x", { limit: "abc" }), /limit must be a number/);
   });
 
-  it("turns kindUID into a constraint filter", () => {
-    const params = buildHybridSearchParams("car", { kindUID: 730044 });
+  it("turns kindUid into a constraint filter", () => {
+    const params = buildHybridSearchParams("car", { kindUid: 730044 });
     assert.deepEqual(JSON.parse(params.filter), { type: "constraint", uid: 730044 });
   });
 
@@ -56,25 +56,25 @@ describe("buildHybridSearchParams", () => {
     assert.deepEqual(JSON.parse(params.filter), { type: "individuals-of", uid: 730044 });
   });
 
-  it("refuses kindUID and individualsOf together", () => {
+  it("refuses kindUid and individualsOf together", () => {
     assert.throws(
-      () => buildHybridSearchParams("car", { kindUID: 1, individualsOf: 2 }),
+      () => buildHybridSearchParams("car", { kindUid: 1, individualsOf: 2 }),
       /not both/
     );
   });
 
-  it("passes valuesOf and collectionUID as numbers", () => {
-    const params = buildHybridSearchParams("m", { valuesOf: "1733", collectionUID: 1049 });
+  it("passes valuesOf, and collectionUid as Portal's collectionUID, as numbers", () => {
+    const params = buildHybridSearchParams("m", { valuesOf: "1733", collectionUid: 1049 });
     assert.equal(params.valuesOf, 1733);
     assert.equal(params.collectionUID, 1049);
   });
 
   it("omits params left unset or null", () => {
     const params = buildHybridSearchParams("x", {
-      kindUID: undefined,
+      kindUid: undefined,
       individualsOf: null,
       valuesOf: undefined,
-      collectionUID: null,
+      collectionUid: null,
     });
     assert.deepEqual(Object.keys(params).sort(), ["limit", "query"]);
   });

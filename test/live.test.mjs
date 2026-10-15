@@ -147,8 +147,8 @@ for (const mode of MODES) {
       assert.ok(metre.parents.some((p) => p.via === 1726));
     });
 
-    it("kindUID gives kinds only, individualsOf individuals only", async () => {
-      const kinds = await search({ searchTerm: "car", kindUID: 730044 });
+    it("kindUid gives kinds only, individualsOf individuals only", async () => {
+      const kinds = await search({ searchTerm: "car", kindUid: 730044 });
       assert.ok(kinds.length > 0);
       assert.ok(kinds.every((h) => h.nature === "kind"));
       const individuals = await search({ searchTerm: "car", individualsOf: 730044 });
@@ -159,22 +159,22 @@ for (const mode of MODES) {
     it("narrows to a collection the caller can see", async () => {
       const lookup = await server.call("search_by_uid", { uid: "730044" });
       assert.equal(lookup.isError, false, lookup.text);
-      const collectionUID = lookup.json.entity.facts[0].collection_uid;
-      const hits = await search({ searchTerm: "physical object", collectionUID });
+      const collectionUid = lookup.json.entity.facts[0].collection_uid;
+      const hits = await search({ searchTerm: "physical object", collectionUid });
       assert.ok(hits.some((h) => h.uid === 730044));
     });
 
     it("reports a collection the caller can't see as an error", async () => {
       const answer = await server.call("search_text", {
         searchTerm: "car",
-        collectionUID: 999999999,
+        collectionUid: 999999999,
       });
       assert.equal(answer.isError, true);
       assert.match(answer.text, /not one of your collections/);
     });
 
     it("reports bad params as errors", async () => {
-      const both = await server.call("search_text", { searchTerm: "car", kindUID: 1, individualsOf: 2 });
+      const both = await server.call("search_text", { searchTerm: "car", kindUid: 1, individualsOf: 2 });
       assert.equal(both.isError, true);
       const valuesOf = await server.call("search_text", { searchTerm: "car", valuesOf: -1 });
       assert.equal(valuesOf.isError, true, valuesOf.text);

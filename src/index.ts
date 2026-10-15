@@ -20,6 +20,7 @@ import { buildCommitBody, buildScriptBody, MAX_SCRIPT_STEPS } from "./methods.js
 import { isRawWrite, rawWriteRefusal, rawWritesEnabled, visibleTools } from "./raw-writes.js";
 import { deleteReport, deleteUids, nothingToDelete } from "./entity-delete.js";
 import { factUid, unrelateAnswer } from "./fact-delete.js";
+import { unknownArgError } from "./tool-args.js";
 import {
   buildDefineBody,
   buildUpdateBody,
@@ -696,14 +697,14 @@ const client = new RelicaAPIClient(config);
 // Raw write tools are listed and callable only with RELICA_MCP_RAW_WRITES=1.
 const rawWrites = rawWritesEnabled(process.env);
 
-// Register tools
-server.setRequestHandler(ListToolsRequestSchema, async () => {
+// The tools as listed. Tool calls are checked against the same schemas.
+function listedTools() {
   return {
     tools: visibleTools([
       // Search tools
       {
         name: "search_text",
-        description: "Find things by name or meaning. Start here when you have a term but no UID. Ranked, typo-tolerant search over every name a thing has (own name, synonym, abbreviation, code, symbol), plus things whose meaning is close to the term: a description or related word ('a vehicle for passengers', 'worker') can find a thing none of whose names match (car, employee). Name matches come first, then meaning matches. Answers one hit per thing, best first: {hits: [{uid, name, matchedName, matchedVia, score, nature, category, definition, parents}], retrieval: {vectors}}.\n- retrieval.vectors: used | skipped | unavailable. Unavailable: meaning search couldn't run this time, so only names were searched and a miss proves less.\n- matchedName/matchedVia: the name that matched and the relation carrying it (1146/1225/1726 own name, 1981 synonym, 5523 symbol); for a meaning match, the thing's own name.\n- nature: kind | individual | qualification (a value) | anything. category: quintessential type.\n- parents: a kind's supertypes (via 1146), an individual's kind (1225), a value's kind (1726). Use them to tell homonyms apart ('table': list, symbol or artefact).\n- definition: partial definition, \"\" if none.\nVALUES ARE HIDDEN: qualitative and quantitative values (colours, units, currencies) never appear unless valuesOf names the kind they qualify or quantify, e.g. 'blue' with valuesOf 550003 (colour); units with valuesOf 1733 (scale).\nNumbers match only by their exact name; dates, points and periods in time never match.\nScope is your collections; collectionUID narrows matching to one. kindUID gives kinds only; use individualsOf for instances (e.g. someone's car).",
+        description: "Find things by name or meaning. Start here when you have a term but no UID. Ranked, typo-tolerant search over every name a thing has (own name, synonym, abbreviation, code, symbol), plus things whose meaning is close to the term: a description or related word ('a vehicle for passengers', 'worker') can find a thing none of whose names match (car, employee). Name matches come first, then meaning matches. Answers one hit per thing, best first: {hits: [{uid, name, matchedName, matchedVia, score, nature, category, definition, parents}], retrieval: {vectors}}.\n- retrieval.vectors: used | skipped | unavailable. Unavailable: meaning search couldn't run this time, so only names were searched and a miss proves less.\n- matchedName/matchedVia: the name that matched and the relation carrying it (1146/1225/1726 own name, 1981 synonym, 5523 symbol); for a meaning match, the thing's own name.\n- nature: kind | individual | qualification (a value) | anything. category: quintessential type.\n- parents: a kind's supertypes (via 1146), an individual's kind (1225), a value's kind (1726). Use them to tell homonyms apart ('table': list, symbol or artefact).\n- definition: partial definition, \"\" if none.\nVALUES ARE HIDDEN: qualitative and quantitative values (colours, units, currencies) never appear unless valuesOf names the kind they qualify or quantify, e.g. 'blue' with valuesOf 550003 (colour); units with valuesOf 1733 (scale).\nNumbers match only by their exact name; dates, points and periods in time never match.\nScope is your collections; collectionUid narrows matching to one. kindUid gives kinds only; use individualsOf for instances (e.g. someone's car).",
         inputSchema: {
           type: "object",
           properties: {
@@ -719,19 +720,19 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               type: "integer",
               description: "How many hits, best first (default 10, max 100)",
             },
-            kindUID: {
+            kindUid: {
               type: "integer",
               description: "Only this kind and its subtypes (kinds, not individuals), e.g. 730044 physical object. Not with individualsOf.",
             },
             individualsOf: {
               type: "integer",
-              description: "Only individuals classified under this kind or its subtypes. Not with kindUID.",
+              description: "Only individuals classified under this kind or its subtypes. Not with kindUid.",
             },
             valuesOf: {
               type: "integer",
               description: "Search the values of this kind and its subtypes (values are hidden otherwise), e.g. 1733 for units of measure",
             },
-            collectionUID: {
+            collectionUid: {
               type: "integer",
               description: "Only names stored in this collection match (global/library names drop out). Must be one of your collections, or the call errors.",
             },
@@ -1679,7 +1680,9 @@ Query examples:
       },
     ], rawWrites),
   };
-});
+}
+
+server.setRequestHandler(ListToolsRequestSchema, async () => listedTools());
 
 // Handle tool calls
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -1689,6 +1692,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (!rawWrites && isRawWrite(name)) {
       throw new Error(rawWriteRefusal(name));
+    }
+
+    // An unknown arg would be dropped silently: a filter misspelt is no filter (#41).
+    const tool = listedTools().tools.find((t) => t.name === name);
+    const argError = tool && unknownArgError(tool, args);
+    if (argError) {
+      throw new Error(argError);
     }
 
     switch (name) {
@@ -1701,10 +1711,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               text: JSON.stringify(
                 await client.searchText(searchTermOf(a), {
                   limit: a.limit,
-                  kindUID: a.kindUID,
+                  kindUid: a.kindUid,
                   individualsOf: a.individualsOf,
                   valuesOf: a.valuesOf,
-                  collectionUID: a.collectionUID,
+                  collectionUid: a.collectionUid,
                 }),
                 null,
                 2

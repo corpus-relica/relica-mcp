@@ -82,8 +82,10 @@ Add to Cline MCP settings:
 
 ## Available Tools
 
+Every tool refuses an argument it doesn't define, naming it and suggesting a param that differs only in case (`unknown param kindUID for search_text; did you mean kindUid?`), so a misspelt filter is an error rather than an unfiltered answer.
+
 ### Search
-- `search_text`: Ranked, typo-tolerant search by any name (synonyms, codes, symbols included) and by meaning (a description or related word can find a thing; names come first), one hit per thing with its nature, category, definition and parents. Narrow with `kindUID` (kinds), `individualsOf` (individuals) or `collectionUID`; find values such as colours or units with `valuesOf` (e.g. `1733` for units). `limit` defaults to 10, max 100. `retrieval.vectors` says whether meaning search ran (`unavailable`: names only this time)
+- `search_text`: Ranked, typo-tolerant search by any name (synonyms, codes, symbols included) and by meaning (a description or related word can find a thing; names come first), one hit per thing with its nature, category, definition and parents. Narrow with `kindUid` (kinds), `individualsOf` (individuals) or `collectionUid`; find values such as colours or units with `valuesOf` (e.g. `1733` for units). `limit` defaults to 10, max 100. `retrieval.vectors` says whether meaning search ran (`unavailable`: names only this time)
 - `search_by_uid`: Look up specific entity by UID
 
 ### Entity Operations

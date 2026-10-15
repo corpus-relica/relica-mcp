@@ -44,7 +44,8 @@ export interface PreviewRequest {
 type Args = Record<string, unknown>;
 
 const UPDATE_FIELDS = ["dsl", "params", "returns", "description"] as const;
-const FIXED_FIELDS = ["name", "kindUid", "isStatic"] as const;
+/** What an update can't change; buildUpdateBody refuses them by name. */
+export const FIXED_FIELDS = ["name", "kindUid", "isStatic"] as const;
 
 function positiveInt(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
