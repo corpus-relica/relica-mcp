@@ -27,6 +27,7 @@ make a wrong choice without this?
 - Claude Code's own `relica` server lists no raw write tools unless `RELICA_MCP_RAW_WRITES=1` is in its env (`mcpServers.relica.env` in `~/.claude.json`) — *why: a session that needs `relate_fact`, `unrelate_fact` or `delete_fact` (e.g. to clean up after a test) finds them missing; add the setting, restart, and remove it after*
 - Neither the server nor `npm run test:live` reads `.env` — *why: credentials must be exported (`RELICA_BASE_URL`, `RELICA_EMAIL`/`RELICA_PASSWORD` or `RELICA_API_TOKEN`) or passed with `node --env-file`; otherwise every live test mode is skipped and the run still passes*
 - Generated data imported by `src/` must be a `.ts` module, not `.json` (as `src/modelling-schemas.ts` is) — *why: with `module: ES2022`, tsc refuses the `with { type: "json" }` import attributes Node's ESM needs, so a `.json` import breaks either the build or the runtime*
+- A handler that refuses an undeclared arg with its own message needs that key in `TOOL_REFUSES` (`src/tool-args.ts`), as `define_method`'s `methodUid` and `update_method`'s `FIXED_FIELDS` are — *why: CallTool refuses any arg missing from the tool's `inputSchema` before the handler runs (#41), so the handler's own message would never show*
 
 ## Glossary
 - GEL (Gellish Expression Language) — *why: the query language for the knowledge graph, uses `LH > REL > RH` (subject > predicate > object) syntax; the execute_query tool embeds a syntax guide inline*
