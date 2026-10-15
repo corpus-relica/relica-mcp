@@ -670,7 +670,7 @@ QUINTESSENTIAL TYPES decide which methods apply (get_entity_category):
   730044 physical object | 790229 aspect | 193671 occurrence
   160170 role | 2850 relation | 790123 state ('information' 970002 counts as aspect)
 
-READING: search_text in plain words first (it finds by name or meaning; values like colours or units only via valuesOf) → get_entity_category → get_model → list_methods. get_specialization_hierarchy walks the taxonomy; get_all_related_facts gives lateral facts (no 1146); get_facts_relating_entities connects two. Unsure what a UID means? search_by_uid.
+READING: search_text in plain words first (by name or meaning; colours, units and other values only via valuesOf) → get_entity_category → get_model → list_methods. pull_model follows several relations, or a chain of any length, in one call. get_specialization_hierarchy walks the taxonomy; get_all_related_facts gives lateral facts (no 1146); get_facts_relating_entities connects two. Unknown UID? search_by_uid.
 
 WRITING takes one of two checked paths:
 - VOCABULARY (kinds, supertypes, defining aspects, values): describe_model_type → preview_model → review → submit_model, or the createKind / defineRelationKind methods.
@@ -679,7 +679,7 @@ WRITING takes one of two checked paths:
 - A refusal means fix the input; never get around it with raw facts.
 - If no method or payload fits, say so and name the gap.
 
-ASPECTS: entity →1727→ aspect →1225→ aspect kind; its value via 5020 (qualitative) or 5025 with a unit (quantitative).
+ASPECTS: entity →1727→ aspect →1225→ aspect kind; value via 5020 (quality) or 5025 + unit (quantity).
 RELATIONS: relation kinds define role-1 (4731) and role-2 (4733); synonyms 1981, inverse phrases 1986 (reverse LH/RH).`,
   }
 );
@@ -1245,7 +1245,19 @@ function listedTools() {
       },
       {
         name: "pull_model",
-        description: "Fetch an entity with a custom-shaped projection defined by a Pull spec. Use when get_model returns too much or too little data and you need specific relation paths traversed. The spec parameter is a nested object describing which relations to follow and what fields to return. The _taxonomy field is always included in results. For standard full models, prefer get_model instead.",
+        description: `Follow several relations from one entity in a single call and get one nested answer: an occurrence's performers and lines, a part tree, a whole 'occurs before' (1388) sequence. One pull replaces many get_model / get_all_related_facts calls; get_model is the fixed full model of one thing.
+
+SPEC: a key without _ names a result key.
+- Node {_via: relUid}: follow facts of that relation from the current thing as LH. _reverse: true follows them with it as RH; _array: true returns every match ([] if none), else the first (key left out if none); _cone: true also matches the relation's subtypes; _category: true adds the quintessential category (also at the top).
+- Leaf {_field: column} reads the fact that REACHED the node, not the thing: lh_object_name, rh_object_name, lh_object_uid, rh_object_uid, rel_type_name, full_definition, partial_definition, uom_name, uom_uid, precision, fact_uid, effective_from, latest_update, created_at, updated_at. So a forward node's name is rh_object_name, a _reverse one's lh_object_name. At the top, _field reads the root's defining fact (1225, else 1146): {name: {_field: "lh_object_name"}}.
+- CHAINS: a child {_via, _recurse: true} repeats its enclosing node's shape along _via as far as it goes (_recurse: n, at most n steps). It takes only _via, _reverse, _array, _cone. Caps: 500 steps, 2000 things; a cut is marked _truncated, so check the root's _pull.truncated. A thing met again on its own chain comes back once as _loop.
+
+ANSWER: nodes {_uid, _factUid, ...}, fields {_factUid, value}; the root gets _taxonomy (its supertypes).
+
+Example, a scene from its first beat:
+{by: {_via: 4761, _array: true, name: {_field: "rh_object_name"}}, said: {_via: 4786, words: {_via: 4996, line: {_via: 1726, text: {_field: "full_definition"}}}}, next: {_via: 1388, _recurse: true}}
+
+A malformed spec answers HTTP 500 with no detail: check the _via numbers, _field columns and _recurse rules.`,
         inputSchema: {
           type: "object",
           properties: {
@@ -1255,7 +1267,7 @@ function listedTools() {
             },
             spec: {
               type: "object",
-              description: "Pull specification defining the desired data shape",
+              description: "Nested nodes and leaves; see the tool description",
             },
           },
           required: ["rootUid", "spec"],

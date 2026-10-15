@@ -9,7 +9,7 @@ This MCP exposes your Relica API as tools that Claude can use:
 - **Search**: Ranked, typo-tolerant name search (one hit per thing) and UID lookup
 - **Entity Operations**: Resolve, delete, get hierarchies and classifications
 - **Fact Operations**: Query fact triples and classifications
-- **Model Operations**: Pull semantic models; preview a modelling form payload and submit it through the server's checks
+- **Model Operations**: Get semantic models, or pull several relations and whole chains in one call; preview a modelling form payload and submit it through the server's checks
 - **Methods**: List an entity's methods, dry-run calls and scripts, commit a reviewed script; admins define, update and remove methods through the server's checks
 - **Checked writes only**: tools that write raw facts are off unless `RELICA_MCP_RAW_WRITES=1`
 - **Collections**: Create, empty and drop collections you own, a place for experiments
@@ -107,7 +107,7 @@ Every tool refuses an argument it doesn't define, naming it and suggesting a par
 - `get_temporal_model`: Get temporal model for time-based entities
 - `get_kind_model`: Get model for kind (type) entity
 - `get_models_classified_as`: Get all models classified under a kind
-- `pull_model`: Execute Pull spec to fetch entity with custom shape
+- `pull_model`: Follow several relations from one entity in one call, as a nested answer shaped by a spec. `_recurse` follows a chain or tree of any length (an `occurs before` sequence, a part tree), up to 500 steps and 2000 things; `_pull.truncated` on the root says whether a cap cut it
 
 ### Modelling (typed form payloads)
 - `describe_model_type`: List the 18 form payload types, or give one type's JSON Schema and field meanings

@@ -202,6 +202,53 @@ for (const mode of MODES) {
       assert.ok(exact.totalCount <= cone.totalCount);
     });
 
+    describe("pull_model", () => {
+      const pull = async (rootUid, spec) => {
+        const answer = await server.call("pull_model", { rootUid, spec });
+        assert.equal(answer.isError, false, answer.text);
+        return answer.json.result;
+      };
+      // role (160170) has a single line of supertypes up to anything (730000).
+      const UP = { name: { _field: "lh_object_name" }, up: { _via: 1146, _recurse: true } };
+
+      it("follows a chain with _recurse, reading each thing's top fields from its own defining fact", async () => {
+        const root = await pull(160170, UP);
+        assert.deepEqual(root._pull, { truncated: false, nodes: root._pull.nodes });
+        assert.ok(Array.isArray(root._taxonomy), JSON.stringify(root._taxonomy));
+        assert.equal(root.name.value, "role");
+        assert.equal(root.name._factUid, root._factUid);
+        const chain = [];
+        for (let step = root.up; step; step = step.up) chain.push(step);
+        assert.equal(chain.length, root._pull.nodes);
+        assert.equal(chain.at(-1)._uid, 730000);
+        for (const step of chain) {
+          assert.ok(step._uid && step._factUid, JSON.stringify(step));
+          // _factUid is the 1146 fact that reached the step; its name comes from its own.
+          if (step.name) assert.notEqual(step.name._factUid, step._factUid, JSON.stringify(step));
+        }
+      });
+
+      it("stops after n steps with _recurse: n, leaving the step's key out, unmarked", async () => {
+        const root = await pull(160170, { ...UP, up: { _via: 1146, _recurse: 1 } });
+        assert.ok(root.up?._uid, JSON.stringify(root));
+        assert.equal("up" in root.up, false, JSON.stringify(root.up));
+        assert.equal(root._pull.truncated, false);
+      });
+
+      it("leaves out a single node with no match and gives [] for an _array one", async () => {
+        const root = await pull(730044, { none: { _via: 1388 }, many: { _via: 1388, _array: true } });
+        assert.equal("none" in root, false, JSON.stringify(root));
+        assert.deepEqual(root.many, []);
+      });
+
+      // The description says so; systema-relica#1347 asks for a 400 with the parser's message.
+      it("answers a malformed spec with a bare 500", async () => {
+        const answer = await server.call("pull_model", { rootUid: 730044, spec: { x: { _via: "a" } } });
+        assert.equal(answer.isError, true);
+        assert.match(answer.text, /status code 500/);
+      });
+    });
+
     describe("modelling preview", () => {
       // An extra synonym for physical object (730044): preview only, never submitted.
       let namePayload;
