@@ -188,6 +188,20 @@ for (const mode of MODES) {
       t.diagnostic(`${hits.length} hits, ${answer.text.length} chars, ~${Math.round(answer.text.length / hits.length)} chars per hit`);
     });
 
+    it("lists a relation's facts with an open query, paged with totalCount", async () => {
+      const query = async (q) => {
+        const answer = await server.call("execute_query", { query: q, pageSize: 3 });
+        assert.equal(answer.isError, false, answer.text);
+        return answer.json.data;
+      };
+      const cone = await query("? > 1190 > ?");
+      assert.ok(cone.facts.length > 0 && cone.facts.length <= 3, JSON.stringify(cone.facts.length));
+      assert.ok(cone.totalCount >= cone.facts.length);
+      const exact = await query("? > =1190 > ?");
+      assert.ok(exact.facts.every((f) => f.rel_type_uid === 1190), JSON.stringify(exact.facts.map((f) => f.rel_type_uid)));
+      assert.ok(exact.totalCount <= cone.totalCount);
+    });
+
     describe("modelling preview", () => {
       // An extra synonym for physical object (730044): preview only, never submitted.
       let namePayload;

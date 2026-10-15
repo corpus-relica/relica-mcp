@@ -1444,7 +1444,8 @@ Query examples:
   101 > 1190 > 1.?                           — parts of 101, named as placeholder 1
   1.? > 5935 > 40043.bearing                 — is placeholder 1 classified as bearing?
   ^40043.pump                                — supertype hierarchy of pump
-  v1.40043.pump > 1190 > ?                   — parts of direct pump subtypes`,
+  v1.40043.pump > 1190 > ?                   — parts of direct pump subtypes
+  ? > 1190 > ?                               — every part-whole fact (paged; totalCount)`,
         inputSchema: {
           type: "object",
           properties: {
