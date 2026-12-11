@@ -100,7 +100,7 @@ for (const mode of MODES) {
       const names = (await server.tools()).map((tool) => tool.name);
       assert.ok(names.includes("submit_model") && !names.includes("relate_fact"), JSON.stringify(names));
       assert.ok(!names.includes("delete_entity"), JSON.stringify(names));
-      for (const [name, args] of [["submit_fact_batch", { facts: [] }], ["delete_entity", { uids: [730044], confirm: true }]]) {
+      for (const [name, args] of [["submit_fact_batch", { facts: [] }], ["delete_entity", { uids: ["730044"], confirm: true }]]) {
         const refused = await server.call(name, args);
         assert.equal(refused.isError, true);
         assert.match(refused.text, /RELICA_MCP_RAW_WRITES=1/);
@@ -119,9 +119,9 @@ for (const mode of MODES) {
 
     it("matches a synonym and says so", async () => {
       const hits = await search({ searchTerm: "physical thing" });
-      const hit = hits.find((h) => h.uid === 730044);
+      const hit = hits.find((h) => h.uid === "730044");
       assert.ok(hit, "physical object (730044) found via its synonym");
-      assert.equal(hit.matchedVia, 1981);
+      assert.equal(hit.matchedVia, "1981");
     });
 
     it("gives homonyms one hit each, told apart by parents", async () => {
@@ -136,22 +136,34 @@ for (const mode of MODES) {
     it("hides values unless valuesOf names their kind", async () => {
       const hidden = await search({ searchTerm: "blue" });
       assert.ok(!hidden.some((h) => h.nature === "qualification"));
-      const colours = await search({ searchTerm: "blue", valuesOf: 550003 });
+      const colours = await search({ searchTerm: "blue", valuesOf: "550003" });
       assert.ok(colours.some((h) => h.name === "blue" && h.nature === "qualification"));
     });
 
     it("finds units of measure through valuesOf 1733", async () => {
-      const hits = await search({ searchTerm: "m", valuesOf: 1733 });
+      const hits = await search({ searchTerm: "m", valuesOf: "1733" });
       const metre = hits.find((h) => h.name === "m");
       assert.ok(metre, JSON.stringify(hits.map((h) => h.name)));
-      assert.ok(metre.parents.some((p) => p.via === 1726));
+      assert.ok(metre.parents.some((p) => p.via === "1726"));
+    });
+
+    // A number's UID is its written value (systema-relica-public#28): 3.4 is
+    // "#34E-1", a value of 928233 "rational number with one decimal".
+    it("finds the number 3.4 as #34E-1, by search, by UID and as a model", async () => {
+      const hits = await search({ searchTerm: "3.4", valuesOf: "928233" });
+      assert.ok(hits.some((h) => h.uid === "#34E-1"), JSON.stringify(hits.map((h) => [h.uid, h.name])));
+      const lookup = await server.call("search_by_uid", { uid: "#34E-1" });
+      assert.equal(lookup.isError, false, lookup.text);
+      const model = await server.call("get_model", { uid: "#34E-1" });
+      assert.equal(model.isError, false, model.text);
+      assert.match(model.text, /#34E-1/);
     });
 
     it("kindUid gives kinds only, individualsOf individuals only", async () => {
-      const kinds = await search({ searchTerm: "car", kindUid: 730044 });
+      const kinds = await search({ searchTerm: "car", kindUid: "730044" });
       assert.ok(kinds.length > 0);
       assert.ok(kinds.every((h) => h.nature === "kind"));
-      const individuals = await search({ searchTerm: "car", individualsOf: 730044 });
+      const individuals = await search({ searchTerm: "car", individualsOf: "730044" });
       assert.ok(individuals.length > 0);
       assert.ok(individuals.every((h) => h.nature === "individual"));
     });
@@ -161,23 +173,25 @@ for (const mode of MODES) {
       assert.equal(lookup.isError, false, lookup.text);
       const collectionUid = lookup.json.entity.facts[0].collection_uid;
       const hits = await search({ searchTerm: "physical object", collectionUid });
-      assert.ok(hits.some((h) => h.uid === 730044));
+      assert.ok(hits.some((h) => h.uid === "730044"));
     });
 
     it("reports a collection the caller can't see as an error", async () => {
       const answer = await server.call("search_text", {
         searchTerm: "car",
-        collectionUid: 999999999,
+        collectionUid: "999999999",
       });
       assert.equal(answer.isError, true);
       assert.match(answer.text, /not one of your collections/);
     });
 
     it("reports bad params as errors", async () => {
-      const both = await server.call("search_text", { searchTerm: "car", kindUid: 1, individualsOf: 2 });
+      const both = await server.call("search_text", { searchTerm: "car", kindUid: "1", individualsOf: "2" });
       assert.equal(both.isError, true);
-      const valuesOf = await server.call("search_text", { searchTerm: "car", valuesOf: -1 });
+      const valuesOf = await server.call("search_text", { searchTerm: "car", valuesOf: "-1" });
       assert.equal(valuesOf.isError, true, valuesOf.text);
+      const number = await server.call("search_text", { searchTerm: "car", kindUid: 730044 });
+      assert.match(number.text, /kindUid must be text, not a number/);
     });
 
     it("drops sources and keeps the default limit small", async (t) => {
@@ -198,7 +212,7 @@ for (const mode of MODES) {
       assert.ok(cone.facts.length > 0 && cone.facts.length <= 3, JSON.stringify(cone.facts.length));
       assert.ok(cone.totalCount >= cone.facts.length);
       const exact = await query("? > =1190 > ?");
-      assert.ok(exact.facts.every((f) => f.rel_type_uid === 1190), JSON.stringify(exact.facts.map((f) => f.rel_type_uid)));
+      assert.ok(exact.facts.every((f) => f.rel_type_uid === "1190"), JSON.stringify(exact.facts.map((f) => f.rel_type_uid)));
       assert.ok(exact.totalCount <= cone.totalCount);
     });
 
@@ -209,10 +223,10 @@ for (const mode of MODES) {
         return answer.json.result;
       };
       // role (160170) has a single line of supertypes up to anything (730000).
-      const UP = { name: { _field: "lh_object_name" }, up: { _via: 1146, _recurse: true } };
+      const UP = { name: { _field: "lh_object_name" }, up: { _via: "1146", _recurse: true } };
 
       it("follows a chain with _recurse, reading each thing's top fields from its own defining fact", async () => {
-        const root = await pull(160170, UP);
+        const root = await pull("160170", UP);
         assert.deepEqual(root._pull, { truncated: false, nodes: root._pull.nodes });
         assert.ok(Array.isArray(root._taxonomy), JSON.stringify(root._taxonomy));
         assert.equal(root.name.value, "role");
@@ -220,7 +234,7 @@ for (const mode of MODES) {
         const chain = [];
         for (let step = root.up; step; step = step.up) chain.push(step);
         assert.equal(chain.length, root._pull.nodes);
-        assert.equal(chain.at(-1)._uid, 730000);
+        assert.equal(chain.at(-1)._uid, "730000");
         for (const step of chain) {
           assert.ok(step._uid && step._factUid, JSON.stringify(step));
           // _factUid is the 1146 fact that reached the step; its name comes from its own.
@@ -229,21 +243,21 @@ for (const mode of MODES) {
       });
 
       it("stops after n steps with _recurse: n, leaving the step's key out, unmarked", async () => {
-        const root = await pull(160170, { ...UP, up: { _via: 1146, _recurse: 1 } });
+        const root = await pull("160170", { ...UP, up: { _via: "1146", _recurse: 1 } });
         assert.ok(root.up?._uid, JSON.stringify(root));
         assert.equal("up" in root.up, false, JSON.stringify(root.up));
         assert.equal(root._pull.truncated, false);
       });
 
       it("leaves out a single node with no match and gives [] for an _array one", async () => {
-        const root = await pull(730044, { none: { _via: 1388 }, many: { _via: 1388, _array: true } });
+        const root = await pull("730044", { none: { _via: "1388" }, many: { _via: "1388", _array: true } });
         assert.equal("none" in root, false, JSON.stringify(root));
         assert.deepEqual(root.many, []);
       });
 
       // The description says so; systema-relica#1347 asks for a 400 with the parser's message.
       it("answers a malformed spec with a bare 500", async () => {
-        const answer = await server.call("pull_model", { rootUid: 730044, spec: { x: { _via: "a" } } });
+        const answer = await server.call("pull_model", { rootUid: "730044", spec: { x: { _via: "a" } } });
         assert.equal(answer.isError, true);
         assert.match(answer.text, /status code 500/);
       });
@@ -257,10 +271,10 @@ for (const mode of MODES) {
         assert.equal(lookup.isError, false, lookup.text);
         const { collection_uid: uid, collection_name: name } = lookup.json.entity.facts[0];
         namePayload = {
-          thing: 730044,
-          relation: 1981,
+          thing: "730044",
+          relation: "1981",
           name: "relica-mcp live test synonym",
-          language: 0,
+          language: null,
           meta: { collection: { uid, name } },
         };
       });
@@ -277,13 +291,13 @@ for (const mode of MODES) {
         assert.equal(answer.isError, false, answer.text);
         const { facts, validation, factCheck } = answer.json;
         assert.ok(Array.isArray(facts) && facts.length > 0, answer.text);
-        assert.ok(facts.some((f) => f.lh_object_uid === 730044 && f.rel_type_uid === 1981), answer.text);
+        assert.ok(facts.some((f) => f.lh_object_uid === "730044" && f.rel_type_uid === "1981"), answer.text);
         assert.ok(validation, answer.text);
         assert.ok(factCheck?.status, answer.text);
       });
 
       it("answers validation errors, with no facts, for a payload with empty picks", async () => {
-        const payload = { left: 730044, relation: 0, expression: "", right: 0, meta: namePayload.meta };
+        const payload = { left: "730044", relation: null, expression: "", right: null, meta: namePayload.meta };
         const answer = await server.call("preview_model", { modelType: "binary-fact", payload });
         assert.equal(answer.isError, false, answer.text);
         assert.equal(answer.json.validation.valid, false);
@@ -306,7 +320,7 @@ for (const mode of MODES) {
       let otherUid;
       let wheelUid;
       const run = Date.now();
-      const create = (name) => ({ target: 730044, method: "create", args: { name, kindUid: 730044 } });
+      const create = (name) => ({ target: "730044", method: "create", args: { name, kindUid: "730044" } });
       const steps = [
         { let: "wheel", ...create(`relica-mcp live wheel ${run}`) },
         { let: "cart", ...create(`relica-mcp live cart ${run}`) },
@@ -336,29 +350,29 @@ for (const mode of MODES) {
       });
 
       it("lists a kind's own methods, and its individuals' with forIndividuals", async () => {
-        const own = (await ok("list_methods", { uid: 730044 })).methods.map((m) => m.name);
-        const forIndividuals = (await ok("list_methods", { uid: 730044, forIndividuals: true })).methods.map((m) => m.name);
+        const own = (await ok("list_methods", { uid: "730044" })).methods.map((m) => m.name);
+        const forIndividuals = (await ok("list_methods", { uid: "730044", forIndividuals: true })).methods.map((m) => m.name);
         assert.ok(own.includes("create") && !own.includes("makePartOf"), JSON.stringify(own));
         assert.ok(forIndividuals.includes("makePartOf") && !forIndividuals.includes("create"), JSON.stringify(forIndividuals));
       });
 
       it("dry-runs one call, and reports a wrong-side call as an error", async () => {
         const dry = await ok("dry_run_method", {
-          entityUid: 730044,
+          entityUid: "730044",
           methodName: "create",
           params: steps[0].args,
           collectionUid,
         });
         assert.equal(dry.wouldCreate.length, 1);
         assert.equal(dry.validation.valid, true);
-        const wrongSide = await server.call("dry_run_method", { entityUid: 730044, methodName: "getParts" });
+        const wrongSide = await server.call("dry_run_method", { entityUid: "730044", methodName: "getParts" });
         assert.equal(wrongSide.isError, true);
         assert.match(wrongSide.text, /for a kind/);
       });
 
       it("answers a failing step as data, not an error", async () => {
         const dry = await ok("dry_run_script", {
-          steps: [steps[0], { target: 730044, method: "getParts" }],
+          steps: [steps[0], { target: "730044", method: "getParts" }],
           collectionUid,
         });
         assert.equal(dry.ok, false);
@@ -392,8 +406,8 @@ for (const mode of MODES) {
           await raw.init();
           const refused = await raw.call("unrelate_fact", {
             lh_object_uid: wheelUid,
-            rel_type_uid: 1225,
-            rh_object_uid: 730044,
+            rel_type_uid: "1225",
+            rh_object_uid: "730044",
           });
           assert.equal(refused.isError, true);
           assert.match(refused.text, /would be left without a supertype or classification/);
@@ -411,22 +425,22 @@ for (const mode of MODES) {
           // Two synonyms of one kind: name facts relate it to itself, so they share a triple.
           const batch = await raw.call("submit_fact_batch", {
             facts: [
-              { lh_object_uid: 1, lh_object_name: name("gadget"), rel_type_uid: 1146, rh_object_uid: 730044, partial_definition: "a test kind", full_definition: "a test kind", ...collection },
-              { lh_object_uid: 1, lh_object_name: name("gadget alias a"), rel_type_uid: 1981, rh_object_uid: 1, rh_object_name: name("gadget"), ...collection },
-              { lh_object_uid: 1, lh_object_name: name("gadget alias b"), rel_type_uid: 1981, rh_object_uid: 1, rh_object_name: name("gadget"), ...collection },
-              { lh_object_uid: 2, lh_object_name: name("my gadget"), rel_type_uid: 1225, rh_object_uid: 1, ...collection },
+              { lh_object_uid: "1", lh_object_name: name("gadget"), rel_type_uid: "1146", rh_object_uid: "730044", partial_definition: "a test kind", full_definition: "a test kind", ...collection },
+              { lh_object_uid: "1", lh_object_name: name("gadget alias a"), rel_type_uid: "1981", rh_object_uid: "1", rh_object_name: name("gadget"), ...collection },
+              { lh_object_uid: "1", lh_object_name: name("gadget alias b"), rel_type_uid: "1981", rh_object_uid: "1", rh_object_name: name("gadget"), ...collection },
+              { lh_object_uid: "2", lh_object_name: name("my gadget"), rel_type_uid: "1225", rh_object_uid: "1", ...collection },
             ],
           });
           assert.equal(batch.isError, false, batch.text);
           const factOf = (what) => batch.json.facts.find((fact) => fact.lh_object_name === name(what));
-          const kind = Number(factOf("gadget").lh_object_uid);
+          const kind = factOf("gadget").lh_object_uid;
 
           // The kind's only supertype, while its individual still mentions it.
-          const refused = await raw.call("delete_fact", { fact_uid: Number(factOf("gadget").fact_uid) });
+          const refused = await raw.call("delete_fact", { fact_uid: factOf("gadget").fact_uid });
           assert.equal(refused.isError, true);
           assert.match(refused.text, new RegExp(`"${name("gadget")}" would be left without a supertype or classification`));
 
-          const triple = { lh_object_uid: kind, rel_type_uid: 1981, rh_object_uid: kind };
+          const triple = { lh_object_uid: kind, rel_type_uid: "1981", rh_object_uid: kind };
           const ambiguous = await raw.call("unrelate_fact", triple);
           assert.equal(ambiguous.isError, false, ambiguous.text);
           assert.equal(ambiguous.json.success, false);
@@ -436,10 +450,10 @@ for (const mode of MODES) {
             [name("gadget alias a"), name("gadget alias b")]
           );
 
-          const deleted = await raw.call("delete_fact", { fact_uid: Number(matches[0].fact_uid) });
+          const deleted = await raw.call("delete_fact", { fact_uid: matches[0].fact_uid });
           assert.equal(deleted.isError, false, deleted.text);
           assert.equal(deleted.json.success, true);
-          const missing = await raw.call("delete_fact", { fact_uid: Number(matches[0].fact_uid) });
+          const missing = await raw.call("delete_fact", { fact_uid: matches[0].fact_uid });
           assert.equal(missing.isError, true);
           assert.match(missing.text, /not found/);
 
@@ -447,7 +461,7 @@ for (const mode of MODES) {
           const last = await raw.call("unrelate_fact", triple);
           assert.equal(last.isError, false, last.text);
           assert.equal(last.json.success, true);
-          assert.equal(Number(last.json.fact_uid), Number(matches[1].fact_uid));
+          assert.equal(last.json.fact_uid, matches[1].fact_uid);
         } finally {
           raw.stop();
         }
@@ -461,13 +475,13 @@ for (const mode of MODES) {
           const name = (what) => `relica-mcp live ${what} ${run}`;
           const batch = await raw.call("submit_fact_batch", {
             facts: [
-              { lh_object_uid: 1, lh_object_name: name("gizmo"), rel_type_uid: 1146, rh_object_uid: 730044, partial_definition: "a test kind", full_definition: "a test kind", ...collection },
-              { lh_object_uid: 2, lh_object_name: name("mini gizmo"), rel_type_uid: 1146, rh_object_uid: 1, partial_definition: "a smaller test kind", full_definition: "a smaller test kind", ...collection },
-              { lh_object_uid: 3, lh_object_name: name("my gizmo"), rel_type_uid: 1225, rh_object_uid: 2, ...collection },
+              { lh_object_uid: "1", lh_object_name: name("gizmo"), rel_type_uid: "1146", rh_object_uid: "730044", partial_definition: "a test kind", full_definition: "a test kind", ...collection },
+              { lh_object_uid: "2", lh_object_name: name("mini gizmo"), rel_type_uid: "1146", rh_object_uid: "1", partial_definition: "a smaller test kind", full_definition: "a smaller test kind", ...collection },
+              { lh_object_uid: "3", lh_object_name: name("my gizmo"), rel_type_uid: "1225", rh_object_uid: "2", ...collection },
             ],
           });
           assert.equal(batch.isError, false, batch.text);
-          const uidOf = (what) => Number(batch.json.facts.find((fact) => fact.lh_object_name === name(what)).lh_object_uid);
+          const uidOf = (what) => batch.json.facts.find((fact) => fact.lh_object_name === name(what)).lh_object_uid;
           const [kind, sub, mine] = ["gizmo", "mini gizmo", "my gizmo"].map(uidOf);
 
           const report = await raw.call("delete_entity", { uids: [kind] });
@@ -505,7 +519,7 @@ for (const mode of MODES) {
           payload: { ...fields, meta: { collection: { uid: collectionUid, name: "relica-mcp live test" } } },
         });
         // A synonym for physical object (730044), added in the owned collection
-        const synonym = () => payload("name", { thing: 730044, relation: 1981, name: `relica-mcp live synonym ${run}`, language: 0 });
+        const synonym = () => payload("name", { thing: "730044", relation: "1981", name: `relica-mcp live synonym ${run}`, language: null });
         const submitWithItsKey = async (model) => {
           const preview = await ok("preview_model", model);
           assert.ok(preview.key, JSON.stringify(preview));
@@ -520,16 +534,16 @@ for (const mode of MODES) {
           const written = await submitWithItsKey(synonym());
           assert.equal(written.outcome, "written", JSON.stringify(written));
           assert.equal(written.factIds.length, 1);
-          assert.equal(Number(written.facts[0].collection_uid), collectionUid);
+          assert.equal(written.facts[0].collection_uid, collectionUid);
         });
 
         it("refuses an empty pick and a fact Archivist rejects, as data", async () => {
-          const emptyPick = await submitWithItsKey(payload("binary-fact", { left: 40018, relation: 0, expression: "", right: 730044 }));
+          const emptyPick = await submitWithItsKey(payload("binary-fact", { left: "40018", relation: null, expression: "", right: "730044" }));
           assert.equal(emptyPick.outcome, "refused");
           assert.ok(emptyPick.reasons.includes("Pick the relation."), JSON.stringify(emptyPick.reasons));
 
           // building (40018) is presenter of (4996) physical object: role2 can't be played
-          const rejected = await submitWithItsKey(payload("binary-fact", { left: 40018, relation: 4996, expression: "is presenter of", right: 730044 }));
+          const rejected = await submitWithItsKey(payload("binary-fact", { left: "40018", relation: "4996", expression: "is presenter of", right: "730044" }));
           assert.equal(rejected.outcome, "refused");
           assert.match(rejected.reasons.join("\n"), /can't play role2/);
         });
@@ -573,10 +587,10 @@ for (const mode of MODES) {
         const adminOnly = (t) => !admin && t.skip("the account isn't an admin");
 
         before(async () => {
-          const probe = await server.call("preview_method", { ...method(), kindUid: 730044, action: "define" });
+          const probe = await server.call("preview_method", { ...method(), kindUid: "730044", action: "define" });
           admin = !probe.isError;
           if (!admin) return;
-          const steps = [{ target: 730044, method: "createKind", args: { name: `relica-mcp live kind ${run}`, supertypeUid: 730044 } }];
+          const steps = [{ target: "730044", method: "createKind", args: { name: `relica-mcp live kind ${run}`, supertypeUid: "730044" } }];
           const dry = await ok("dry_run_script", { steps, collectionUid });
           const committed = await ok("commit_script", { steps, collectionUid, key: dry.key });
           assert.equal(committed.outcome, "committed", JSON.stringify(committed));
@@ -593,7 +607,7 @@ for (const mode of MODES) {
 
         it("refuses a non-admin (403)", async (t) => {
           if (admin) return t.skip("the account is an admin");
-          const denied = await server.call("preview_method", { ...method(), kindUid: 730044, action: "define" });
+          const denied = await server.call("preview_method", { ...method(), kindUid: "730044", action: "define" });
           assert.equal(denied.isError, true);
           assert.match(denied.text, /403[\s\S]*Admin access required/);
         });
