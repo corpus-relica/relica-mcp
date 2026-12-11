@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { buildPreviewBody, buildSubmitBody, describeModelType, MODEL_TYPES } from "../dist/modelling.js";
 import { MODELLING_SCHEMAS } from "../dist/modelling-schemas.js";
 
-const meta = { collection: { uid: 1049, name: "demo" } };
+const meta = { collection: { uid: "1049", name: "demo" } };
 
 describe("generated schemas", () => {
   it("cover the 18 form payloads", () => {

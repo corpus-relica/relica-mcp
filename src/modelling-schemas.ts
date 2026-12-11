@@ -3,14 +3,14 @@
 // each with the doc comment of its source file in systema-relica.
 
 export const MODELLING_SCHEMAS_SOURCE = {
-  "repo": "corpus-relica/systema-relica",
+  "repo": "corpus-relica/systema-relica-public",
   "path": "packages/types/src/modelling",
-  "commit": "394b3c3020c60d2505c83f3e65cfdc2a85e8c8ee"
+  "commit": "55472242dae1349a1eab0b461a22da8b4d7b4609"
 };
 
 export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Record<string, unknown> }> = {
   "binary-fact": {
-    "description": "Create Binary Fact (Viewfinder `CreateBinaryFact`, #1124): one fact\nrelating two things, kinds or individuals, with a relation the author\npicks, e.g. postal area 94610 is a part of California. The facts it\nbecomes are in docs/dev/modelling-expressions.md (\"Binary fact\").\n\n- `left`, `right`: the two things as the author placed them (0 while not\n  picked).\n- `relation`: the relation (0 while not picked).\n- `expression`: how the author reads it, \"\" while not chosen: the\n  relation's name, one of its synonyms (1981) or one of its inverse terms\n  (1986). Clarity2 stores the fact oriented, role 1 on the left, so an\n  inverse reading swaps the sides.\n\nNothing new is made, so there is no `uid` and no name. Names come from\nthe DB at preview.",
+    "description": "Create Binary Fact (Viewfinder `CreateBinaryFact`, #1124): one fact\nrelating two things, kinds or individuals, with a relation the author\npicks, e.g. postal area 94610 is a part of California. The facts it\nbecomes are in docs/dev/modelling-expressions.md (\"Binary fact\").\n\n- `left`, `right`: the two things as the author placed them (null while not\n  picked).\n- `relation`: the relation (null while not picked).\n- `expression`: how the author reads it, \"\" while not chosen: the\n  relation's name, one of its synonyms (1981) or one of its inverse terms\n  (1986). Clarity2 stores the fact oriented, role 1 on the left, so an\n  inverse reading swaps the sides.\n\nNothing new is made, so there is no `uid` and no name. Names come from\nthe DB at preview.",
     "schema": {
       "type": "object",
       "properties": {
@@ -19,16 +19,25 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "binary-fact"
         },
         "left": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "relation": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "expression": {
           "type": "string"
         },
         "right": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "meta": {
           "type": "object",
@@ -37,7 +46,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -86,7 +98,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -123,7 +138,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "individual-aspect"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -137,10 +152,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "aspect"
         },
         "kind": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "possessor": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "value": {
           "oneOf": [
@@ -165,7 +186,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                   "const": "quality"
                 },
                 "quality": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "newQuality": {
                   "anyOf": [
@@ -209,7 +233,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                   "type": "string"
                 },
                 "unit": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -228,7 +255,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -262,7 +292,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "individual-occurrence": {
-    "description": "Individual Occurrence (Viewfinder `IndividualOccurrenceForm`, #1119): one\noccurrence, e.g. \"Tuesday jam session\". The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `kinds`: what it is classified as, each a kind of occurrence; one\n  classification each, with `description` in both definition columns when\n  given.\n- `period`: the period it occurs during, `occurrence > 4872 > period`;\n  picked, or new from a start and an optional end (see\n  `PeriodChoiceSchema`).\n- `place`: an individual physical object, `occurrence > 5083 > place`.\n- `involvements`: individuals involved in it, written occurrence first,\n  `occurrence > relation > entity`; `relation` is under 4767 \"involvement\n  in an occurrence\".\n- `parts` / `wholes`: individual occurrences that are parts of it, and\n  that it is a part of; both written part first, `part > 1254 > whole`.\n- `previous` / `next`: individual occurrences before and after it; both\n  written earlier first, `earlier > 1388 > later`.\n- A UID of 0 is a pick that is still empty. `uid` is the occurrence's\n  temporary UID; a new period and its points take the next ones.",
+    "description": "Individual Occurrence (Viewfinder `IndividualOccurrenceForm`, #1119): one\noccurrence, e.g. \"Tuesday jam session\". The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `kinds`: what it is classified as, each a kind of occurrence; one\n  classification each, with `description` in both definition columns when\n  given.\n- `period`: the period it occurs during, `occurrence > 4872 > period`;\n  picked, or new from a start and an optional end (see\n  `PeriodChoiceSchema`).\n- `place`: an individual physical object, `occurrence > 5083 > place`.\n- `involvements`: individuals involved in it, written occurrence first,\n  `occurrence > relation > entity`; `relation` is under 4767 \"involvement\n  in an occurrence\".\n- `parts` / `wholes`: individual occurrences that are parts of it, and\n  that it is a part of; both written part first, `part > 1254 > whole`.\n- `previous` / `next`: individual occurrences before and after it; both\n  written earlier first, `earlier > 1388 > later`.\n- A null UID is a pick that is still empty. `uid` is the occurrence's\n  temporary UID; a new period and its points take the next ones.",
     "schema": {
       "type": "object",
       "properties": {
@@ -271,7 +301,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "individual-occurrence"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -287,7 +317,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "kinds": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "description": {
@@ -345,7 +378,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                   "const": "existing"
                 },
                 "period": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -384,7 +420,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           ]
         },
         "place": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "involvements": {
           "type": "array",
@@ -392,10 +431,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
             "type": "object",
             "properties": {
               "entity": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "relation": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -408,25 +453,37 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "parts": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "wholes": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "previous": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "next": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "meta": {
@@ -436,7 +493,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -477,7 +537,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "individual-physical-object": {
-    "description": "Individual Physical Object (Viewfinder `IndividualPhysicalObjectForm`,\n#1117): one physical object, e.g. \"Zephyr's phone\". The facts it becomes\nare in docs/dev/modelling-expressions.md; names come from the DB at\npreview.\n\n- `kinds`: what it is classified as, each a kind of physical object; one\n  classification each, with `description` in both definition columns when\n  given.\n- `aspects`: new aspect individuals it possesses, written as Individual\n  Aspect (#1118) writes them, with this object as the owner.\n- `involvements`: occurrences it takes part in, written occurrence first,\n  `occurrence > relation > object`; `relation` is under 4767 \"involvement\n  in an occurrence\".\n- `wholes`: the individual physical objects it is a part of, written\n  `object > 1190 > whole`.\n- A UID of 0 is a row whose pick is still empty. `uid` is the object's\n  temporary UID; its aspects, and their new qualities or numbers, take the\n  next ones.",
+    "description": "Individual Physical Object (Viewfinder `IndividualPhysicalObjectForm`,\n#1117): one physical object, e.g. \"Zephyr's phone\". The facts it becomes\nare in docs/dev/modelling-expressions.md; names come from the DB at\npreview.\n\n- `kinds`: what it is classified as, each a kind of physical object; one\n  classification each, with `description` in both definition columns when\n  given.\n- `aspects`: new aspect individuals it possesses, written as Individual\n  Aspect (#1118) writes them, with this object as the owner.\n- `involvements`: occurrences it takes part in, written occurrence first,\n  `occurrence > relation > object`; `relation` is under 4767 \"involvement\n  in an occurrence\".\n- `wholes`: the individual physical objects it is a part of, written\n  `object > 1190 > whole`.\n- A null UID is a row whose pick is still empty. `uid` is the object's\n  temporary UID; its aspects, and their new qualities or numbers, take the\n  next ones.",
     "schema": {
       "type": "object",
       "properties": {
@@ -486,7 +546,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "individual-physical-object"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -502,7 +562,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "kinds": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "description": {
@@ -546,7 +609,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                 "type": "string"
               },
               "kind": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "value": {
                 "oneOf": [
@@ -571,7 +637,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                         "const": "quality"
                       },
                       "quality": {
-                        "type": "number"
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "newQuality": {
                         "anyOf": [
@@ -615,7 +684,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                         "type": "string"
                       },
                       "unit": {
-                        "type": "number"
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -642,10 +714,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
             "type": "object",
             "properties": {
               "occurrence": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "relation": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -658,7 +736,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "wholes": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "meta": {
@@ -668,7 +749,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -714,7 +798,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "individual-state"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -728,10 +812,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "state"
         },
         "object": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "kind": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "description": {
           "type": "string"
@@ -745,7 +835,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                 "type": "string"
               },
               "kind": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "value": {
                 "oneOf": [
@@ -770,7 +863,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                         "const": "quality"
                       },
                       "quality": {
-                        "type": "number"
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "newQuality": {
                         "anyOf": [
@@ -814,7 +910,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                         "type": "string"
                       },
                       "unit": {
-                        "type": "number"
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -842,7 +941,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -886,7 +988,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "kind-of-aspect"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -908,7 +1010,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "supertypes": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "values": {
@@ -966,7 +1071,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -1001,7 +1109,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "kind-of-information": {
-    "description": "Define Kind of Information (Viewfinder `KindOfInformationForm`, #1116): the\ndefinition model of a new kind of information. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `about` are the kinds every piece of information of the new kind is\n  about, by definition (5620): \"an incident report is by definition\n  information about an incident\".\n- `defining_aspects` are as on Kind of Physical Object (#1110): \"every\n  confidential report's confidentiality is confidential\".\n- A UID of 0 is a row whose pick is still empty.",
+    "description": "Define Kind of Information (Viewfinder `KindOfInformationForm`, #1116): the\ndefinition model of a new kind of information. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `about` are the kinds every piece of information of the new kind is\n  about, by definition (5620): \"an incident report is by definition\n  information about an incident\".\n- `defining_aspects` are as on Kind of Physical Object (#1110): \"every\n  confidential report's confidentiality is confidential\".\n- A null UID is a row whose pick is still empty.",
     "schema": {
       "type": "object",
       "properties": {
@@ -1010,7 +1118,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "kind-of-information"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -1032,13 +1140,19 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "supertypes": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "about": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "defining_aspects": {
@@ -1050,10 +1164,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                 "type": "string"
               },
               "aspect": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "value": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "newValue": {
                 "anyOf": [
@@ -1124,7 +1244,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -1160,7 +1283,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "kind-of-occurrence": {
-    "description": "Define Kind of Occurrence (Viewfinder `KindOfOccurrenceForm`, #1114): the\ndefinition model of a new kind of occurrence. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `defining_aspects` are as on Kind of Physical Object (#1110).\n- Each defining involvement is what every occurrence of the kind involves,\n  by definition: `relation` is one of the \"by definition being involved as\n  …\" relations (Clarity2 checks which), `kind` the kind involved.\n- A UID of 0 is a row whose pick is still empty.",
+    "description": "Define Kind of Occurrence (Viewfinder `KindOfOccurrenceForm`, #1114): the\ndefinition model of a new kind of occurrence. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `defining_aspects` are as on Kind of Physical Object (#1110).\n- Each defining involvement is what every occurrence of the kind involves,\n  by definition: `relation` is one of the \"by definition being involved as\n  …\" relations (Clarity2 checks which), `kind` the kind involved.\n- A null UID is a row whose pick is still empty.",
     "schema": {
       "type": "object",
       "properties": {
@@ -1169,7 +1292,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "kind-of-occurrence"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -1191,7 +1314,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "supertypes": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "defining_aspects": {
@@ -1203,10 +1329,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                 "type": "string"
               },
               "aspect": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "value": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "newValue": {
                 "anyOf": [
@@ -1247,10 +1379,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
             "type": "object",
             "properties": {
               "relation": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "kind": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -1310,7 +1448,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -1346,7 +1487,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "kind-of-physical-object": {
-    "description": "Define Kind of Physical Object (Viewfinder `KindOfPhysicalObjectForm`,\n#1110): the definition model of a new kind. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- Each defining aspect becomes a new possessed aspect called `name`, whose\n  nature is the `aspect` kind and whose value is `value`, or a value the\n  form adds: `newValue`, a new qualification of the aspect kind, with an\n  optional definition clause (\"that …\").\n- A part's `perWhole` is how many such parts one whole has; `perPart` how\n  many wholes one part belongs to (both at the same time).\n- A UID of 0 is a row whose pick is still empty.\n- No inverses: inverse phrases name relations (#1147).",
+    "description": "Define Kind of Physical Object (Viewfinder `KindOfPhysicalObjectForm`,\n#1110): the definition model of a new kind. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- Each defining aspect becomes a new possessed aspect called `name`, whose\n  nature is the `aspect` kind and whose value is `value`, or a value the\n  form adds: `newValue`, a new qualification of the aspect kind, with an\n  optional definition clause (\"that …\").\n- A part's `perWhole` is how many such parts one whole has; `perPart` how\n  many wholes one part belongs to (both at the same time).\n- A null UID is a row whose pick is still empty.\n- No inverses: inverse phrases name relations (#1147).",
     "schema": {
       "type": "object",
       "properties": {
@@ -1355,7 +1496,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "kind-of-physical-object"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -1377,7 +1518,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "supertypes": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "defining_aspects": {
@@ -1389,10 +1533,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                 "type": "string"
               },
               "aspect": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "value": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "newValue": {
                 "anyOf": [
@@ -1433,7 +1583,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
             "type": "object",
             "properties": {
               "part": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "perWhole": {
                 "anyOf": [
@@ -1509,13 +1662,19 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "intended_functions": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "defining_roles": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "alt_names": {
@@ -1554,7 +1713,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -1592,7 +1754,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "kind-of-relation": {
-    "description": "Define Kind of Relation (Viewfinder `KindOfRelationForm`, #1113): a new\nsubtype of a relation kind. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `role1` / `role2` narrow the role the new relation inherits on that side\n  (4731/4733). 0 keeps the inherited role.\n- `phrases` are how a fact with the relation reads: forward (1981) and\n  inverse (1986). A relation has no other alternative names on the form:\n  a synonym is a forward phrase, the same 1981 fact.",
+    "description": "Define Kind of Relation (Viewfinder `KindOfRelationForm`, #1113): a new\nsubtype of a relation kind. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `role1` / `role2` narrow the role the new relation inherits on that side\n  (5944/5945). null keeps the inherited role.\n- `phrases` are how a fact with the relation reads: forward (1981) and\n  inverse (1986). A relation has no other alternative names on the form:\n  a synonym is a forward phrase, the same 1981 fact.",
     "schema": {
       "type": "object",
       "properties": {
@@ -1601,7 +1763,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "kind-of-relation"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -1623,14 +1785,23 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "supertypes": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "role1": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "role2": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "phrases": {
           "type": "object",
@@ -1661,7 +1832,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -1697,7 +1871,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "kind-of-role": {
-    "description": "Define Kind of Role (Viewfinder `KindOfRoleForm`, #1112): a new subtype of\na role kind. The facts it becomes are in docs/dev/modelling-expressions.md;\nnames come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `player` is the kind that by definition plays the role (5343), and\n  `possessor` the kind it is by definition an intrinsic aspect of (5738),\n  for a role of an aspect such as \"pipe diameter\". 0 is none.\n- Each of `requiring_relations` is a relation kind that requires the new\n  role on its first or second side (4731/4733). A UID of 0 is a row whose\n  pick is still empty.",
+    "description": "Define Kind of Role (Viewfinder `KindOfRoleForm`, #1112): a new subtype of\na role kind. The facts it becomes are in docs/dev/modelling-expressions.md;\nnames come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `player` is the kind that by definition plays the role (5343), and\n  `possessor` the kind it is by definition an intrinsic aspect of (5738),\n  for a role of an aspect such as \"pipe diameter\". null is none.\n- Each of `requiring_relations` is a relation kind that requires the new\n  role on its first or second side (5944/5945). A null UID is a row whose\n  pick is still empty.",
     "schema": {
       "type": "object",
       "properties": {
@@ -1706,7 +1880,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "kind-of-role"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -1728,14 +1902,23 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "supertypes": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "player": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "possessor": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "requiring_relations": {
           "type": "array",
@@ -1743,7 +1926,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
             "type": "object",
             "properties": {
               "relation": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "position": {
                 "type": "string",
@@ -1796,7 +1982,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -1833,7 +2022,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "kind-of-state": {
-    "description": "Define Kind of State (Viewfinder `KindOfStateForm`, #1115): the definition\nmodel of a new kind of state. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `defining_aspects` are as on Kind of Physical Object (#1110): \"every\n  overheated state's temperature is hot\".\n- A UID of 0 is a row whose pick is still empty.",
+    "description": "Define Kind of State (Viewfinder `KindOfStateForm`, #1115): the definition\nmodel of a new kind of state. The facts it becomes are in\ndocs/dev/modelling-expressions.md; names come from the DB at preview.\n\n- `definitions[i]` is the discriminator clause (\"that …\") of the\n  specialization of `supertypes[i]`.\n- `defining_aspects` are as on Kind of Physical Object (#1110): \"every\n  overheated state's temperature is hot\".\n- A null UID is a row whose pick is still empty.",
     "schema": {
       "type": "object",
       "properties": {
@@ -1842,7 +2031,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "kind-of-state"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -1864,7 +2053,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "supertypes": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "defining_aspects": {
@@ -1876,10 +2068,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
                 "type": "string"
               },
               "aspect": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "value": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "newValue": {
                 "anyOf": [
@@ -1950,7 +2148,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -1985,7 +2186,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "name": {
-    "description": "Add Name (Viewfinder `AddName`, #1194): one more name for a thing that\nalready exists, e.g. \"R&D\" as an abbreviation of research and development.\nA name relates the thing to itself; the facts it becomes are in\ndocs/dev/modelling-expressions.md (\"Alternative names\").\n\n- `thing`: the kind or individual being named (0 while not picked).\n- `relation`: the kind of name, one of the naming relations under 1980\n  (synonym 1981, abbreviation 1982, code 1983, noun form 1984, active form\n  1985, inverse 1986, symbol 5523), 0 while not picked.\n- `name`: the new name as typed, \"\" while not given.\n- `language`: the name's language, a value of 910035 natural language or\n  589211 international; 0 = not picked, which is English.\n\nNothing new is made, so there is no `uid`. The thing's own name comes\nfrom the DB at preview.",
+    "description": "Add Name (Viewfinder `AddName`, #1194): one more name for a thing that\nalready exists, e.g. \"R&D\" as an abbreviation of research and development.\nA name relates the thing to itself; the facts it becomes are in\ndocs/dev/modelling-expressions.md (\"Alternative names\").\n\n- `thing`: the kind or individual being named (null while not picked).\n- `relation`: the kind of name, one of the naming relations under 1980\n  (synonym 1981, abbreviation 1982, code 1983, noun form 1984, active form\n  1985, a relation's forward phrase 6066, inverse 1986, symbol 5523), null\n  while not picked.\n- `name`: the new name as typed, \"\" while not given.\n- `language`: the name's language, a value of 910035 natural language or\n  589211 international; null = not picked, which is English.\n\nNothing new is made, so there is no `uid`. The thing's own name comes\nfrom the DB at preview.",
     "schema": {
       "type": "object",
       "properties": {
@@ -1994,16 +2195,25 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "name"
         },
         "thing": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "relation": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "name": {
           "type": "string"
         },
         "language": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "meta": {
           "type": "object",
@@ -2012,7 +2222,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -2043,7 +2256,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
     }
   },
   "piece-of-information": {
-    "description": "Information (Viewfinder `InformationForm`, #1121): one piece of\ninformation, e.g. the note \"Kitchen leak note\". Gellish treats it as a\nkind of information, not an individual (Semantic Modeling in Formal\nEnglish §8.3), so it is written as Qualify Information writes a value:\nsee docs/dev/modelling-expressions.md. Names come from the DB at preview.\n\n- `kinds`: the kinds of information it is a value of, one\n  `info > 1726 > kind` each, with `text` split over the definition\n  columns as the library does.\n- `about`: what it is about, written subject first,\n  `subject > relation > info`; `relation` is under 1273 \"information\n  about an individual thing\" (5046 \"is described in\" by default).\n- `carriers`: individual physical objects it is presented on, written\n  carrier first, `carrier > 4996 > info`.\n- A UID of 0 is a pick that is still empty. `uid` is the information's\n  temporary UID.",
+    "description": "Information (Viewfinder `InformationForm`, #1121): one piece of\ninformation, e.g. the note \"Kitchen leak note\". Gellish treats it as a\nkind of information, not an individual (Semantic Modeling in Formal\nEnglish §8.3), so it is written as Qualify Information writes a value:\nsee docs/dev/modelling-expressions.md. Names come from the DB at preview.\n\n- `kinds`: the kinds of information it is a value of, one\n  `info > 1726 > kind` each, with `text` split over the definition\n  columns as the library does.\n- `about`: what it is about, written subject first,\n  `subject > relation > info`; `relation` is under 1273 \"information\n  about an individual thing\" (5046 \"is described in\" by default).\n- `carriers`: individual physical objects it is presented on, written\n  carrier first, `carrier > 4996 > info`.\n- A null UID is a pick that is still empty. `uid` is the information's\n  temporary UID.",
     "schema": {
       "type": "object",
       "properties": {
@@ -2052,7 +2265,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "piece-of-information"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "name": {
           "type": "string"
@@ -2060,7 +2273,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "kinds": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "text": {
@@ -2072,10 +2288,16 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
             "type": "object",
             "properties": {
               "subject": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "relation": {
-                "type": "number"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -2088,7 +2310,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
         "carriers": {
           "type": "array",
           "items": {
-            "type": "number"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "meta": {
@@ -2098,7 +2323,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -2140,10 +2368,13 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "qualify-aspect"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "aspect": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "values": {
           "type": "array",
@@ -2171,7 +2402,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -2210,10 +2444,13 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "qualify-information"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "information": {
-          "type": "number"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "values": {
           "type": "array",
@@ -2241,7 +2478,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"
@@ -2280,7 +2520,7 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
           "const": "temporal-entity"
         },
         "uid": {
-          "type": "number"
+          "type": "string"
         },
         "times": {
           "oneOf": [
@@ -2340,7 +2580,10 @@ export const MODELLING_SCHEMAS: Record<string, { description: string; schema: Re
               "type": "object",
               "properties": {
                 "uid": {
-                  "type": "number"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
                   "type": "string"

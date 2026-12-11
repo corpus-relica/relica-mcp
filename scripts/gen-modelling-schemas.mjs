@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Generates src/modelling-schemas.ts from systema-relica's modelling form
+// Generates src/modelling-schemas.ts from systema-relica-public's modelling form
 // payload schemas (MODELLING_PAYLOAD_SCHEMAS, packages/types/src/modelling/),
 // so preview_model's payload shapes are never copied by hand.
 //
-//   npm run gen:schemas [-- <systema-relica dir>]
+//   npm run gen:schemas [-- <systema-relica-public dir>]
 //
-// The directory defaults to $SYSTEMA_RELICA_DIR, then ../systema-relica.
+// The directory defaults to $SYSTEMA_RELICA_DIR, then ../systema-relica-public.
 // It reads the built package (dist/cjs), so build @relica/types first:
 //   yarn workspace @relica/types build
 import { execFileSync } from "node:child_process";
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const relicaDir = resolve(
-  process.argv[2] ?? process.env.SYSTEMA_RELICA_DIR ?? join(repoRoot, "..", "systema-relica")
+  process.argv[2] ?? process.env.SYSTEMA_RELICA_DIR ?? join(repoRoot, "..", "systema-relica-public")
 );
 const typesDir = join(relicaDir, "packages", "types");
 const srcDir = join(typesDir, "src", "modelling");
@@ -72,7 +72,7 @@ for (const [modelType, schema] of Object.entries(MODELLING_PAYLOAD_SCHEMAS)) {
 }
 
 const source = {
-  repo: "corpus-relica/systema-relica",
+  repo: "corpus-relica/systema-relica-public",
   path: "packages/types/src/modelling",
   commit,
 };

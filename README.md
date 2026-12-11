@@ -213,7 +213,7 @@ npm run test:live
 
 # Regenerate src/modelling-schemas.ts (the payload shapes preview_model and
 # describe_model_type use) from systema-relica's MODELLING_PAYLOAD_SCHEMAS.
-# Build @relica/types there first; the checkout defaults to ../systema-relica
+# Build @relica/types there first; the checkout defaults to ../systema-relica-public
 # (or pass a path, or set SYSTEMA_RELICA_DIR).
 npm run gen:schemas
 
