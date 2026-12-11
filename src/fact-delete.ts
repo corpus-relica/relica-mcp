@@ -3,14 +3,12 @@
 // or unseen is a 404 (delete_fact) or "No fact found" (unrelate_fact).
 // Kept apart from index.ts (which starts the server on import) for tests.
 
+import { requireUid, Uid } from "./uid.js";
 import { unwrapPortal } from "./search.js";
 
-/** The fact UID to delete: a positive integer. */
-export function factUid(uid: unknown): number {
-  if (typeof uid !== "number" || !Number.isInteger(uid) || uid <= 0) {
-    throw new Error(`fact_uid must be a positive integer; got ${JSON.stringify(uid)}`);
-  }
-  return uid;
+/** The fact UID to delete, as text. */
+export function factUid(uid: unknown): Uid {
+  return requireUid(uid, "fact_uid");
 }
 
 /**

@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { factUid, unrelateAnswer } from "../dist/fact-delete.js";
 
 describe("delete_fact", () => {
-  it("takes one positive integer fact UID", () => {
-    assert.equal(factUid(42), 42);
-    for (const bad of [undefined, null, 0, -1, 1.5, "42", [42]]) {
-      assert.throws(() => factUid(bad), /fact_uid must be a positive integer/, JSON.stringify(bad));
+  it("takes one fact UID, as text", () => {
+    assert.equal(factUid("2000000042"), "2000000042");
+    for (const bad of [undefined, null, "0", "-1", "1.5", 42, ["42"]]) {
+      assert.throws(() => factUid(bad), /fact_uid must be/, JSON.stringify(bad));
     }
   });
 });

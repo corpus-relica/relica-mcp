@@ -2,12 +2,13 @@
 // kept apart from index.ts (which starts the server on import) so they can be
 // unit-tested.
 
+import { requireUid, Uid } from "./uid.js";
 /** At most this many steps per script (websocket-contracts MAX_SCRIPT_STEPS). */
 export const MAX_SCRIPT_STEPS = 500;
 
 export interface ScriptBody {
   steps: unknown[];
-  collectionUid?: number;
+  collectionUid?: Uid;
   key?: string;
 }
 
@@ -27,10 +28,7 @@ export function buildScriptBody(steps: unknown, collectionUid?: unknown): Script
   }
   const body: ScriptBody = { steps };
   if (collectionUid !== undefined && collectionUid !== null) {
-    if (typeof collectionUid !== "number" || !Number.isInteger(collectionUid) || collectionUid <= 0) {
-      throw new Error(`collectionUid must be a positive integer, got ${JSON.stringify(collectionUid)}`);
-    }
-    body.collectionUid = collectionUid;
+    body.collectionUid = requireUid(collectionUid, "collectionUid");
   }
   return body;
 }

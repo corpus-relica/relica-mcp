@@ -21,6 +21,7 @@ import { isRawWrite, rawWriteRefusal, rawWritesEnabled, visibleTools } from "./r
 import { deleteReport, deleteUids, nothingToDelete } from "./entity-delete.js";
 import { factUid, unrelateAnswer } from "./fact-delete.js";
 import { unknownArgError } from "./tool-args.js";
+import { pathUid, Uid, uidArgError, uidListSchema, uidSchema } from "./uid.js";
 import {
   buildDefineBody,
   buildUpdateBody,
@@ -172,7 +173,7 @@ class RelicaAPIClient {
     return toSearchResult(unwrapPortal(response.data));
   }
 
-  async searchByUID(uid: string) {
+  async searchByUID(uid: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/generalSearch/uid", {
       params: { uid },
@@ -181,21 +182,21 @@ class RelicaAPIClient {
   }
 
   // Entity operations
-  async resolveEntities(uids: number[]) {
+  async resolveEntities(uids: Uid[]) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/concept/entities", { uids });
     return response.data;
   }
 
-  async deleteEntities(uids: number[]) {
+  async deleteEntities(uids: Uid[]) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/concept/entities/delete", { uids });
     return unwrapPortal(response.data);
   }
 
-  async deleteFact(uid: number) {
+  async deleteFact(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.delete(`/fact/${uid}`);
+    const response = await this.client.delete(`/fact/${pathUid(uid)}`);
     return unwrapPortal(response.data);
   }
 
@@ -205,12 +206,12 @@ class RelicaAPIClient {
    * the 1146 cone; the cone read adds its own 1146/1726 facts, subtypes the
    * 1146/1726 facts pointing at it.
    */
-  async entityDeleteReport(uid: number) {
+  async entityDeleteReport(uid: Uid) {
     await this.ensureAuthenticated();
     const [related, own, below] = await Promise.all([
       this.client.get("/fact/all-related", { params: { uid } }),
       this.client.get("/fact/related-subtypes-cone", {
-        params: { lh_object_uid: uid, rel_type_uid: 1146 },
+        params: { lh_object_uid: uid, rel_type_uid: "1146" },
       }),
       this.client.get("/fact/subtypes", { params: { uid } }),
     ]);
@@ -221,13 +222,13 @@ class RelicaAPIClient {
     ]);
   }
 
-  async getSpecializationHierarchy(uid: number) {
+  async getSpecializationHierarchy(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.get(`/concept/specialization-hierarchy/${uid}`);
+    const response = await this.client.get(`/concept/specialization-hierarchy/${pathUid(uid)}`);
     return response.data;
   }
 
-  async getEntityCategory(uid: number) {
+  async getEntityCategory(uid: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/retrieveEntity/category", {
       params: { uid },
@@ -235,7 +236,7 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async getEntityType(uid: number) {
+  async getEntityType(uid: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/retrieveEntity/type", {
       params: { uid },
@@ -259,30 +260,30 @@ class RelicaAPIClient {
     return unwrapPortal(response.data);
   }
 
-  async getCollectionReferences(uid: number) {
+  async getCollectionReferences(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.get(`/api/collections/${uid}/references`);
+    const response = await this.client.get(`/api/collections/${pathUid(uid)}/references`);
     return unwrapPortal(response.data);
   }
 
-  async emptyCollection(uid: number, confirmReferences?: boolean) {
+  async emptyCollection(uid: Uid, confirmReferences?: boolean) {
     await this.ensureAuthenticated();
-    const response = await this.client.post(`/api/collections/${uid}/empty`, undefined, {
+    const response = await this.client.post(`/api/collections/${pathUid(uid)}/empty`, undefined, {
       params: confirmReferences ? { confirmReferences: "true" } : undefined,
     });
     return unwrapPortal(response.data);
   }
 
-  async dropCollection(uid: number, confirmReferences?: boolean) {
+  async dropCollection(uid: Uid, confirmReferences?: boolean) {
     await this.ensureAuthenticated();
-    const response = await this.client.delete(`/api/collections/${uid}`, {
+    const response = await this.client.delete(`/api/collections/${pathUid(uid)}`, {
       params: confirmReferences ? { confirmReferences: "true" } : undefined,
     });
     return unwrapPortal(response.data);
   }
 
   // Fact operations
-  async getClassifiedFacts(uid: string, recursive?: boolean) {
+  async getClassifiedFacts(uid: Uid, recursive?: boolean) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/fact/classified", {
       params: { uid, recursive },
@@ -291,13 +292,13 @@ class RelicaAPIClient {
   }
 
   async relateFact(
-    lh_object_uid: number,
-    rel_type_uid: number,
-    rh_object_uid: number,
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
+    rh_object_uid: Uid,
     options?: {
       partial_definition?: string;
       full_definition?: string;
-      collection_uid?: number;
+      collection_uid?: Uid;
       collection_name?: string;
     }
   ) {
@@ -311,7 +312,7 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async unrelateFact(lh_object_uid: number, rel_type_uid: number, rh_object_uid: number) {
+  async unrelateFact(lh_object_uid: Uid, rel_type_uid: Uid, rh_object_uid: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/fact/unrelate", {
       lh_object_uid,
@@ -321,7 +322,7 @@ class RelicaAPIClient {
     return unrelateAnswer(response.data);
   }
 
-  async getRelatedSubtypesCone(lh_object_uid: number, rel_type_uid: number) {
+  async getRelatedSubtypesCone(lh_object_uid: Uid, rel_type_uid: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/fact/related-subtypes-cone", {
       params: { lh_object_uid, rel_type_uid },
@@ -337,7 +338,7 @@ class RelicaAPIClient {
     return unwrapPortal(response.data);
   }
 
-  async getAllRelatedFacts(uid: number) {
+  async getAllRelatedFacts(uid: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/fact/all-related", {
       params: { uid },
@@ -345,7 +346,7 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async getFactsRelatingEntities(uid1: number, uid2: number) {
+  async getFactsRelatingEntities(uid1: Uid, uid2: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/fact/between", {
       params: { uid1, uid2 },
@@ -353,7 +354,7 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async getSubtypes(uid: string) {
+  async getSubtypes(uid: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/fact/subtypes", {
       params: { uid },
@@ -361,7 +362,7 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async getSubtypesCone(uid: string) {
+  async getSubtypesCone(uid: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/fact/subtypes-cone", {
       params: { uid },
@@ -370,37 +371,37 @@ class RelicaAPIClient {
   }
 
   // Model operations
-  async getModel(uid: number) {
+  async getModel(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.get(`/model/${uid}`);
+    const response = await this.client.get(`/model/${pathUid(uid)}`);
     return response.data;
   }
 
-  async getIndividualModel(uid: number) {
+  async getIndividualModel(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.get(`/model/individual/${uid}`);
+    const response = await this.client.get(`/model/individual/${pathUid(uid)}`);
     return response.data;
   }
 
-  async getTemporalModel(uid: number) {
+  async getTemporalModel(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.get(`/model/individual/location-in-time/${uid}`);
+    const response = await this.client.get(`/model/individual/location-in-time/${pathUid(uid)}`);
     return response.data;
   }
 
-  async getKindModel(uid: number) {
+  async getKindModel(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.get(`/model/kind/${uid}`);
+    const response = await this.client.get(`/model/kind/${pathUid(uid)}`);
     return response.data;
   }
 
-  async getModelsClassifiedAs(uid: number) {
+  async getModelsClassifiedAs(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.get(`/model/kinds/classified-as/${uid}`);
+    const response = await this.client.get(`/model/kinds/classified-as/${pathUid(uid)}`);
     return response.data;
   }
 
-  async pullModel(rootUid: number, spec: any) {
+  async pullModel(rootUid: Uid, spec: any) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/model/pull", {
       rootUid,
@@ -476,7 +477,7 @@ class RelicaAPIClient {
   }
 
   // Method operations
-  async invokeMethod(entityUid: number, methodName: string, params?: Record<string, unknown>, collectionUid?: number) {
+  async invokeMethod(entityUid: Uid, methodName: string, params?: Record<string, unknown>, collectionUid?: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/method/invoke", {
       entityUid,
@@ -487,7 +488,7 @@ class RelicaAPIClient {
     return response.data;
   }
 
-  async dryRunMethod(entityUid: number, methodName: string, params?: Record<string, unknown>, collectionUid?: number) {
+  async dryRunMethod(entityUid: Uid, methodName: string, params?: Record<string, unknown>, collectionUid?: Uid) {
     await this.ensureAuthenticated();
     const response = await this.client.post("/method/dry-run", {
       entityUid,
@@ -517,9 +518,9 @@ class RelicaAPIClient {
     return unwrapPortal(response.data);
   }
 
-  async listMethods(uid: number, forIndividuals?: boolean) {
+  async listMethods(uid: Uid, forIndividuals?: boolean) {
     await this.ensureAuthenticated();
-    const response = await this.client.get(`/method/list/${uid}`, {
+    const response = await this.client.get(`/method/list/${pathUid(uid)}`, {
       params: forIndividuals ? { forIndividuals: "true" } : undefined,
     });
     return unwrapPortal(response.data);
@@ -553,7 +554,7 @@ class RelicaAPIClient {
     const uid = methodUid(args.methodUid);
     const body = { ...buildUpdateBody(args), key: requireKey(args.key) };
     await this.ensureAuthenticated();
-    const response = await this.client.patch(`/method/${uid}`, body);
+    const response = await this.client.patch(`/method/${pathUid(uid)}`, body);
     return response.data;
   }
 
@@ -561,12 +562,12 @@ class RelicaAPIClient {
     const methodEntityUid = methodUid(uid);
     const params = { key: requireKey(key) };
     await this.ensureAuthenticated();
-    const response = await this.client.delete(`/method/${methodEntityUid}`, { params });
+    const response = await this.client.delete(`/method/${pathUid(methodEntityUid)}`, { params });
     return response.data;
   }
 
   // Environment operations
-  async getEnvironment(userId: number, uid: number) {
+  async getEnvironment(userId: number, uid: string) {
     await this.ensureAuthenticated();
     const response = await this.client.get("/environment/retrieve", {
       params: { userId, uid },
@@ -595,8 +596,8 @@ const SCRIPT_STEPS_SCHEMA = {
         description: "Optional name for this step's return values, read by later steps as $name / $name.key",
       },
       target: {
-        type: ["integer", "string"],
-        description: "UID of the entity to call the method on, or a reference: $name or $name.key",
+        type: "string",
+        description: "UID of the entity to call the method on (text: \"730044\", \"#34E-1\"), or a reference: $name or $name.key",
       },
       method: {
         type: "string",
@@ -604,7 +605,7 @@ const SCRIPT_STEPS_SCHEMA = {
       },
       args: {
         type: "object",
-        description: "Optional arguments by param name; a value may be a reference ($name, $name.key; $$ for a literal $)",
+        description: "Optional arguments by param name; a UID is text (\"730044\", \"#34E-1\"), never a number; a value may be a reference ($name, $name.key; $$ for a literal $)",
       },
     },
     required: ["target", "method"],
@@ -642,10 +643,7 @@ const METHOD_RETURNS_SCHEMA = {
 
 const METHOD_DSL_SCHEMA = { type: "string", description: "The method body (see preview_method)" };
 const METHOD_DESCRIPTION_SCHEMA = { type: "string", description: "What the method does, for list_methods" };
-const METHOD_UID_SCHEMA = {
-  type: "number",
-  description: "The method's entityUid (list_all_methods; the define's methodEntityUid)",
-};
+const METHOD_UID_SCHEMA = uidSchema("The method's entityUid (list_all_methods; the define's methodEntityUid)");
 
 // Reported to clients; read from package.json (one level above dist/) so it can't drift
 const { version } = JSON.parse(
@@ -720,22 +718,10 @@ function listedTools() {
               type: "integer",
               description: "How many hits, best first (default 10, max 100)",
             },
-            kindUid: {
-              type: "integer",
-              description: "Only this kind and its subtypes (kinds, not individuals), e.g. 730044 physical object. Not with individualsOf.",
-            },
-            individualsOf: {
-              type: "integer",
-              description: "Only individuals classified under this kind or its subtypes. Not with kindUid.",
-            },
-            valuesOf: {
-              type: "integer",
-              description: "Search the values of this kind and its subtypes (values are hidden otherwise), e.g. 1733 for units of measure",
-            },
-            collectionUid: {
-              type: "integer",
-              description: "Only names stored in this collection match (global/library names drop out). Must be one of your collections, or the call errors.",
-            },
+            kindUid: uidSchema("Only this kind and its subtypes (kinds, not individuals), e.g. 730044 physical object. Not with individualsOf"),
+            individualsOf: uidSchema("Only individuals classified under this kind or its subtypes. Not with kindUid"),
+            valuesOf: uidSchema("Search the values of this kind and its subtypes (values are hidden otherwise), e.g. 1733 for units of measure"),
+            collectionUid: uidSchema("Only names stored in this collection match (global/library names drop out). Must be one of your collections, or the call errors"),
           },
         },
       },
@@ -745,10 +731,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "string",
-              description: "UID to search for",
-            },
+            uid: uidSchema("UID to search for"),
           },
           required: ["uid"],
         },
@@ -760,11 +743,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uids: {
-              type: "array",
-              items: { type: "number" },
-              description: "Array of entity UIDs to resolve",
-            },
+            uids: uidListSchema("Array of entity UIDs to resolve"),
           },
           required: ["uids"],
         },
@@ -775,10 +754,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Entity UID",
-            },
+            uid: uidSchema("Entity UID"),
           },
           required: ["uid"],
         },
@@ -789,10 +765,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Entity UID",
-            },
+            uid: uidSchema("Entity UID"),
           },
           required: ["uid"],
         },
@@ -803,10 +776,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Entity UID",
-            },
+            uid: uidSchema("Entity UID"),
           },
           required: ["uid"],
         },
@@ -843,10 +813,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Collection UID",
-            },
+            uid: uidSchema("Collection UID"),
           },
           required: ["uid"],
         },
@@ -857,10 +824,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Collection UID",
-            },
+            uid: uidSchema("Collection UID"),
             confirmReferences: {
               type: "boolean",
               description: "Empty even though facts in other collections use things defined only in it",
@@ -875,10 +839,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Collection UID",
-            },
+            uid: uidSchema("Collection UID"),
             confirmReferences: {
               type: "boolean",
               description: "Drop even though facts in other collections use things defined only in it",
@@ -894,10 +855,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "string",
-              description: "Entity UID",
-            },
+            uid: uidSchema("Entity UID"),
             recursive: {
               type: "boolean",
               description: "Include all subtypes of the entity",
@@ -912,18 +870,9 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            lh_object_uid: {
-              type: "number",
-              description: "Left-hand object UID (subject)",
-            },
-            rel_type_uid: {
-              type: "number",
-              description: "Relation type UID (predicate)",
-            },
-            rh_object_uid: {
-              type: "number",
-              description: "Right-hand object UID (object)",
-            },
+            lh_object_uid: uidSchema("Left-hand object UID (subject)"),
+            rel_type_uid: uidSchema("Relation type UID (predicate)"),
+            rh_object_uid: uidSchema("Right-hand object UID (object)"),
             partial_definition: {
               type: "string",
               description: "Optional partial definition of this relationship",
@@ -932,10 +881,7 @@ function listedTools() {
               type: "string",
               description: "Optional full definition of this relationship",
             },
-            collection_uid: {
-              type: "number",
-              description: "Optional collection UID to scope this fact to",
-            },
+            collection_uid: uidSchema("Optional collection UID to scope this fact to"),
             collection_name: {
               type: "string",
               description: "Optional collection name",
@@ -950,18 +896,9 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            lh_object_uid: {
-              type: "number",
-              description: "Left-hand object UID",
-            },
-            rel_type_uid: {
-              type: "number",
-              description: "Relation type UID",
-            },
-            rh_object_uid: {
-              type: "number",
-              description: "Right-hand object UID",
-            },
+            lh_object_uid: uidSchema("Left-hand object UID"),
+            rel_type_uid: uidSchema("Relation type UID"),
+            rh_object_uid: uidSchema("Right-hand object UID"),
           },
           required: ["lh_object_uid", "rel_type_uid", "rh_object_uid"],
         },
@@ -972,11 +909,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uids: {
-              type: "array",
-              items: { type: "number" },
-              description: "The things to delete, together (things deleted in the same call don't count as left undefined)",
-            },
+            uids: uidListSchema("The things to delete, together (things deleted in the same call don't count as left undefined)"),
             confirm: {
               type: "boolean",
               description: "true to delete; otherwise only the report",
@@ -991,10 +924,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            fact_uid: {
-              type: "number",
-              description: "The fact's UID (fact_uid), not a thing's",
-            },
+            fact_uid: uidSchema("The fact's UID (fact_uid), not a thing's"),
           },
           required: ["fact_uid"],
         },
@@ -1005,14 +935,8 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            lh_object_uid: {
-              type: "number",
-              description: "Left-hand object UID",
-            },
-            rel_type_uid: {
-              type: "number",
-              description: "Relation type UID",
-            },
+            lh_object_uid: uidSchema("Left-hand object UID"),
+            rel_type_uid: uidSchema("Relation type UID"),
           },
           required: ["lh_object_uid", "rel_type_uid"],
         },
@@ -1023,10 +947,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Entity UID to retrieve all related facts for",
-            },
+            uid: uidSchema("Entity UID to retrieve all related facts for"),
           },
           required: ["uid"],
         },
@@ -1037,14 +958,8 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid1: {
-              type: "number",
-              description: "First entity UID",
-            },
-            uid2: {
-              type: "number",
-              description: "Second entity UID",
-            },
+            uid1: uidSchema("First entity UID"),
+            uid2: uidSchema("Second entity UID"),
           },
           required: ["uid1", "uid2"],
         },
@@ -1052,7 +967,7 @@ function listedTools() {
       {
         name: "submit_fact_batch",
         description:
-          "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: 101, rel_type_uid: 1225, rh_object_uid: 730044 }, { lh_object_uid: 102, rel_type_uid: 1146, rh_object_uid: 730044 }]. UIDs 1-99 are temporary: each becomes one new UID across the batch; 0 and 100 up name existing things.",
+          "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Persist multiple facts at once. Use instead of repeated relate_fact calls when asserting several triples. Each fact requires lh_object_uid, rel_type_uid, rh_object_uid; optional fields (partial_definition, collection_uid, etc.) mirror relate_fact. Example: facts: [{ lh_object_uid: \"101\", rel_type_uid: \"1225\", rh_object_uid: \"730044\" }]. UIDs are text. \"1\" to \"99\" are temporary: each becomes one new UID across the batch; \"100\" up name existing things.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1067,18 +982,9 @@ function listedTools() {
                   "rh_object_uid",
                 ],
                 properties: {
-                  lh_object_uid: {
-                    type: "number",
-                    description: "Subject entity UID",
-                  },
-                  rel_type_uid: {
-                    type: "number",
-                    description: "Relation type UID (predicate)",
-                  },
-                  rh_object_uid: {
-                    type: "number",
-                    description: "Object entity UID",
-                  },
+                  lh_object_uid: uidSchema("Subject entity UID"),
+                  rel_type_uid: uidSchema("Relation type UID (predicate)"),
+                  rh_object_uid: uidSchema("Object entity UID"),
                   lh_object_name: {
                     type: "string",
                     description:
@@ -1102,18 +1008,12 @@ function listedTools() {
                     type: "string",
                     description: "Full definition",
                   },
-                  collection_uid: {
-                    type: "number",
-                    description: "Collection UID to scope this fact",
-                  },
+                  collection_uid: uidSchema("Collection UID to scope this fact"),
                   collection_name: {
                     type: "string",
                     description: "Collection name",
                   },
-                  language_uid: {
-                    type: "number",
-                    description: "Language UID",
-                  },
+                  language_uid: uidSchema("Language UID"),
                   language: {
                     type: "string",
                     description: "Language name",
@@ -1150,10 +1050,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "string",
-              description: "Entity UID",
-            },
+            uid: uidSchema("Entity UID"),
           },
           required: ["uid"],
         },
@@ -1164,10 +1061,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "string",
-              description: "Entity UID",
-            },
+            uid: uidSchema("Entity UID"),
           },
           required: ["uid"],
         },
@@ -1179,10 +1073,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Entity UID",
-            },
+            uid: uidSchema("Entity UID"),
           },
           required: ["uid"],
         },
@@ -1193,10 +1084,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Individual entity UID",
-            },
+            uid: uidSchema("Individual entity UID"),
           },
           required: ["uid"],
         },
@@ -1207,10 +1095,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Individual temporal entity UID",
-            },
+            uid: uidSchema("Individual temporal entity UID"),
           },
           required: ["uid"],
         },
@@ -1221,10 +1106,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Kind entity UID",
-            },
+            uid: uidSchema("Kind entity UID"),
           },
           required: ["uid"],
         },
@@ -1235,10 +1117,7 @@ function listedTools() {
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Kind UID to get classified models for",
-            },
+            uid: uidSchema("Kind UID to get classified models for"),
           },
           required: ["uid"],
         },
@@ -1248,23 +1127,20 @@ function listedTools() {
         description: `Follow several relations from one entity in a single call and get one nested answer: an occurrence's performers and lines, a part tree, a whole 'occurs before' (1388) sequence. One pull replaces many get_model / get_all_related_facts calls; get_model is the fixed full model of one thing.
 
 SPEC: a key without _ names a result key.
-- Node {_via: relUid}: follow facts of that relation from the current thing as LH. _reverse: true follows them with it as RH; _array: true returns every match ([] if none), else the first (key left out if none); _cone: true also matches the relation's subtypes; _category: true adds the quintessential category (also at the top).
+- Node {_via: "relUid"} (UIDs as text): follow facts of that relation from the current thing as LH. _reverse: true follows them with it as RH; _array: true returns every match ([] if none), else the first (key left out if none); _cone: true also matches the relation's subtypes; _category: true adds the quintessential category (also at the top).
 - Leaf {_field: column} reads the fact that REACHED the node, not the thing: lh_object_name, rh_object_name, lh_object_uid, rh_object_uid, rel_type_name, full_definition, partial_definition, uom_name, uom_uid, precision, fact_uid, effective_from, latest_update, created_at, updated_at. So a forward node's name is rh_object_name, a _reverse one's lh_object_name. At the top, _field reads the root's defining fact (1225, else 1146): {name: {_field: "lh_object_name"}}.
 - CHAINS: a child {_via, _recurse: true} repeats its enclosing node's shape along _via as far as it goes (_recurse: n, at most n steps). It takes only _via, _reverse, _array, _cone. Caps: 500 steps, 2000 things; a cut is marked _truncated, so check the root's _pull.truncated. A thing met again on its own chain comes back once as _loop.
 
 ANSWER: nodes {_uid, _factUid, ...}, fields {_factUid, value}; the root gets _taxonomy (its supertypes).
 
 Example, a scene from its first beat:
-{by: {_via: 4761, _array: true, name: {_field: "rh_object_name"}}, said: {_via: 4786, words: {_via: 4996, line: {_via: 1726, text: {_field: "full_definition"}}}}, next: {_via: 1388, _recurse: true}}
+{by: {_via: "4761", _array: true, name: {_field: "rh_object_name"}}, said: {_via: "4786", words: {_via: "4996", line: {_via: "1726", text: {_field: "full_definition"}}}}, next: {_via: "1388", _recurse: true}}
 
-A malformed spec answers HTTP 500 with no detail: check the _via numbers, _field columns and _recurse rules.`,
+A malformed spec answers HTTP 500 with no detail: check the _via UIDs, _field columns and _recurse rules.`,
         inputSchema: {
           type: "object",
           properties: {
-            rootUid: {
-              type: "number",
-              description: "UID of the root entity to pull",
-            },
+            rootUid: uidSchema("UID of the root entity to pull"),
             spec: {
               type: "object",
               description: "Nested nodes and leaves; see the tool description",
@@ -1276,7 +1152,7 @@ A malformed spec answers HTTP 500 with no detail: check the _via numbers, _field
       {
         name: "scaffold_model",
         description:
-          "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Step 1 of the raw-draft path (for typed modelling forms use preview_model instead): transforms a domain object into fact drafts without persisting. Requires `spec` (PullSpec defining structure) and `payload` (values + entity UIDs). New entities need `_uid` in range 1-99 (temp, resolved at persist). Use `spec._type: [relUid, targetUid]` to set the root classification/specialization fact. KIND CREATION: spec `{ _type: [1146, 730044], name: { _field: \"lh_object_name\" } }` with payload `{ _uid: 1, name: \"note\" }` produces a specialization-of-physical-object draft. INDIVIDUAL CREATION: use `_type: [1225, kindUid]`. Common parent UIDs: 730044 (physical object), 790229 (aspect), 193671 (occurrence). Commit the drafts with persist_model.",
+          "RAW WRITE (on with RELICA_MCP_RAW_WRITES): skips the checks the forms and methods make. Step 1 of the raw-draft path (for typed modelling forms use preview_model instead): transforms a domain object into fact drafts without persisting. Requires `spec` (PullSpec defining structure) and `payload` (values + entity UIDs). UIDs are text. New entities need `_uid` \"1\" to \"99\" (temp, resolved at persist). Use `spec._type: [relUid, targetUid]` to set the root classification/specialization fact. KIND CREATION: spec `{ _type: [\"1146\", \"730044\"], name: { _field: \"lh_object_name\" } }` with payload `{ _uid: \"1\", name: \"note\" }` produces a specialization-of-physical-object draft. INDIVIDUAL CREATION: use `_type: [\"1225\", kindUid]`. Common parent UIDs: 730044 (physical object), 790229 (aspect), 193671 (occurrence). Commit the drafts with persist_model.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1424,8 +1300,8 @@ A malformed spec answers HTTP 500 with no detail: check the _via numbers, _field
               description: "User ID",
             },
             uid: {
-              type: "number",
-              description: "Environment UID",
+              type: "string",
+              description: "Environment id (a UUID, not a UID)",
             },
           },
           required: ["userId", "uid"],
@@ -1499,10 +1375,7 @@ Query examples:
         inputSchema: {
           type: "object",
           properties: {
-            uid: {
-              type: "number",
-              description: "Entity UID to list methods for",
-            },
+            uid: uidSchema("Entity UID to list methods for"),
             forIndividuals: {
               type: "boolean",
               description: "On a kind: list what its individuals are offered instead of the kind's own methods",
@@ -1525,10 +1398,7 @@ Query examples:
         inputSchema: {
           type: "object",
           properties: {
-            entityUid: {
-              type: "number",
-              description: "UID of the entity to call the method on",
-            },
+            entityUid: uidSchema("UID of the entity to call the method on"),
             methodName: {
               type: "string",
               description: "Name of the method (from list_methods)",
@@ -1537,10 +1407,7 @@ Query examples:
               type: "object",
               description: "Optional arguments, by param name",
             },
-            collectionUid: {
-              type: "number",
-              description: "Optional collection the facts would go to: your default or one you own (isDefault / isOwned in get_entity_collections)",
-            },
+            collectionUid: uidSchema("Optional collection the facts would go to: your default or one you own (isDefault / isOwned in get_entity_collections)"),
           },
           required: ["entityUid", "methodName"],
         },
@@ -1552,10 +1419,7 @@ Query examples:
           type: "object",
           properties: {
             steps: SCRIPT_STEPS_SCHEMA,
-            collectionUid: {
-              type: "number",
-              description: "Optional collection to write to: your default (when omitted) or one you own (isDefault / isOwned in get_entity_collections)",
-            },
+            collectionUid: uidSchema("Optional collection to write to: your default (when omitted) or one you own (isDefault / isOwned in get_entity_collections)"),
           },
           required: ["steps"],
         },
@@ -1567,10 +1431,7 @@ Query examples:
           type: "object",
           properties: {
             steps: SCRIPT_STEPS_SCHEMA,
-            collectionUid: {
-              type: "number",
-              description: "The dry run's collectionUid, if it had one",
-            },
+            collectionUid: uidSchema("The dry run's collectionUid, if it had one"),
             key: {
               type: "string",
               description: "The key from dry_run_script's answer for these same steps",
@@ -1585,10 +1446,7 @@ Query examples:
         inputSchema: {
           type: "object",
           properties: {
-            entityUid: {
-              type: "number",
-              description: "UID of the entity to invoke the method on",
-            },
+            entityUid: uidSchema("UID of the entity to invoke the method on"),
             methodName: {
               type: "string",
               description: "Name of the method to invoke",
@@ -1597,10 +1455,7 @@ Query examples:
               type: "object",
               description: "Optional parameters to pass to the method",
             },
-            collectionUid: {
-              type: "number",
-              description: "Optional collection to write to: your default (when omitted) or one you own",
-            },
+            collectionUid: uidSchema("Optional collection to write to: your default (when omitted) or one you own"),
           },
           required: ["entityUid", "methodName"],
         },
@@ -1619,7 +1474,7 @@ Query examples:
             },
             methodUid: { ...METHOD_UID_SCHEMA, description: "update / remove: " + METHOD_UID_SCHEMA.description },
             name: { type: "string", description: "define: the method's name" },
-            kindUid: { type: "number", description: "define: the kind to mount it on" },
+            kindUid: uidSchema("define: the kind to mount it on"),
             isStatic: {
               type: "boolean",
               description: "define: true = a method of the kind itself (1727); false/omitted = of its individuals (2069)",
@@ -1639,7 +1494,7 @@ Query examples:
           type: "object",
           properties: {
             name: { type: "string", description: "The method's name" },
-            kindUid: { type: "number", description: "The kind to mount it on" },
+            kindUid: uidSchema("The kind to mount it on"),
             isStatic: {
               type: "boolean",
               description: "true = a method of the kind itself (1727); false/omitted = of its individuals (2069)",
@@ -1711,6 +1566,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const argError = tool && unknownArgError(tool, args);
     if (argError) {
       throw new Error(argError);
+    }
+    // A UID is text; Portal refuses a number, so say how to send it (#36).
+    const uidError = tool && uidArgError(tool.inputSchema, args);
+    if (uidError) {
+      throw new Error(uidError);
     }
 
     switch (name) {

@@ -47,26 +47,34 @@ describe("buildHybridSearchParams", () => {
   });
 
   it("turns kindUid into a constraint filter", () => {
-    const params = buildHybridSearchParams("car", { kindUid: 730044 });
-    assert.deepEqual(JSON.parse(params.filter), { type: "constraint", uid: 730044 });
+    const params = buildHybridSearchParams("car", { kindUid: "730044" });
+    assert.deepEqual(JSON.parse(params.filter), { type: "constraint", uid: "730044" });
   });
 
   it("turns individualsOf into an individuals-of filter", () => {
-    const params = buildHybridSearchParams("car", { individualsOf: 730044 });
-    assert.deepEqual(JSON.parse(params.filter), { type: "individuals-of", uid: 730044 });
+    const params = buildHybridSearchParams("car", { individualsOf: "730044" });
+    assert.deepEqual(JSON.parse(params.filter), { type: "individuals-of", uid: "730044" });
   });
 
   it("refuses kindUid and individualsOf together", () => {
     assert.throws(
-      () => buildHybridSearchParams("car", { kindUid: 1, individualsOf: 2 }),
+      () => buildHybridSearchParams("car", { kindUid: "1", individualsOf: "2" }),
       /not both/
     );
   });
 
-  it("passes valuesOf, and collectionUid as Portal's collectionUID, as numbers", () => {
-    const params = buildHybridSearchParams("m", { valuesOf: "1733", collectionUid: 1049 });
-    assert.equal(params.valuesOf, 1733);
-    assert.equal(params.collectionUID, 1049);
+  it("passes valuesOf, and collectionUid as Portal's collectionUID, as text", () => {
+    const params = buildHybridSearchParams("m", { valuesOf: "1733", collectionUid: "1049" });
+    assert.equal(params.valuesOf, "1733");
+    assert.equal(params.collectionUID, "1049");
+  });
+
+  it("refuses a UID sent as a number, saying to quote it", () => {
+    assert.throws(
+      () => buildHybridSearchParams("m", { valuesOf: 1733 }),
+      /valuesOf must be text, not a number: send "1733" in quotes/
+    );
+    assert.throws(() => buildHybridSearchParams("car", { kindUid: 730044 }), /kindUid must be text/);
   });
 
   it("omits params left unset or null", () => {

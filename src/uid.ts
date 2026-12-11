@@ -79,7 +79,7 @@ export function uidListSchema(description: string) {
 type Schema = {
   type?: unknown;
   pattern?: unknown;
-  properties?: Record<string, Schema>;
+  properties?: Record<string, Schema | undefined>;
   items?: Schema;
 };
 
@@ -102,6 +102,7 @@ export function uidArgError(schema: Schema, value: unknown, path = "arguments"):
   }
   if (schema.properties && typeof value === "object" && !Array.isArray(value)) {
     for (const [key, sub] of Object.entries(schema.properties)) {
+      if (!sub) continue;
       const error = uidArgError(sub, (value as Record<string, unknown>)[key], path === "arguments" ? key : `${path}.${key}`);
       if (error) return error;
     }

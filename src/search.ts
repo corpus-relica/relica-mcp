@@ -1,16 +1,17 @@
 // Pure helpers for Portal's search endpoints, kept apart from index.ts
 // (which starts the server on import) so they can be unit-tested.
 
+import { requireUid, Uid } from "./uid.js";
 /** How many hits search_text asks for unless told, and at most (Portal's own max). */
 export const SEARCH_DEFAULT_LIMIT = 10;
 export const SEARCH_MAX_LIMIT = 100;
 
 export interface SearchTextOptions {
   limit?: number;
-  kindUid?: number;
-  individualsOf?: number;
-  valuesOf?: number;
-  collectionUid?: number;
+  kindUid?: Uid;
+  individualsOf?: Uid;
+  valuesOf?: Uid;
+  collectionUid?: Uid;
 }
 
 /**
@@ -55,15 +56,15 @@ export function buildHybridSearchParams(
   };
 
   if (isSet(kindUid)) {
-    params.filter = JSON.stringify({ type: "constraint", uid: Number(kindUid) });
+    params.filter = JSON.stringify({ type: "constraint", uid: requireUid(kindUid, "kindUid") });
   } else if (isSet(individualsOf)) {
     params.filter = JSON.stringify({
       type: "individuals-of",
-      uid: Number(individualsOf),
+      uid: requireUid(individualsOf, "individualsOf"),
     });
   }
-  if (isSet(valuesOf)) params.valuesOf = Number(valuesOf);
-  if (isSet(collectionUid)) params.collectionUID = Number(collectionUid);
+  if (isSet(valuesOf)) params.valuesOf = requireUid(valuesOf, "valuesOf");
+  if (isSet(collectionUid)) params.collectionUID = requireUid(collectionUid, "collectionUid");
 
   return params;
 }

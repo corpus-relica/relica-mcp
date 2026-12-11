@@ -4,6 +4,7 @@
 // The shapes are snapshots of MethodDefineInput / MethodUpdateInput
 // (websocket-contracts/src/services/archivist/method.ts).
 
+import { pathUid, requireUid, Uid } from "./uid.js";
 export type AuthorAction = "define" | "update" | "remove";
 
 interface ParamDef {
@@ -20,7 +21,7 @@ interface ReturnEntry {
 
 export interface DefineBody {
   name: string;
-  kindUid: number;
+  kindUid: Uid;
   params: ParamDef[];
   dsl: string;
   returns?: ReturnEntry[];
@@ -46,13 +47,6 @@ type Args = Record<string, unknown>;
 const UPDATE_FIELDS = ["dsl", "params", "returns", "description"] as const;
 /** What an update can't change; buildUpdateBody refuses them by name. */
 export const FIXED_FIELDS = ["name", "kindUid", "isStatic"] as const;
-
-function positiveInt(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
-    throw new Error(`${field} must be a positive integer, got ${JSON.stringify(value)}`);
-  }
-  return value;
-}
 
 function nonEmptyString(value: unknown, field: string): string {
   if (typeof value !== "string" || value.trim().length === 0) {
@@ -106,8 +100,8 @@ function returnEntries(value: unknown): ReturnEntry[] | undefined {
 }
 
 /** The method UID an update or remove names: a positive integer. */
-export function methodUid(uid: unknown): number {
-  return positiveInt(uid, "methodUid");
+export function methodUid(uid: unknown): Uid {
+  return requireUid(uid, "methodUid");
 }
 
 /** The preview's key, which every write needs. */
@@ -127,7 +121,7 @@ export function buildDefineBody(args: Args): DefineBody {
   }
   const body: DefineBody = {
     name: nonEmptyString(args.name, "name"),
-    kindUid: positiveInt(args.kindUid, "kindUid"),
+    kindUid: requireUid(args.kindUid, "kindUid"),
     params: paramDefs(args.params),
     dsl: nonEmptyString(args.dsl, "dsl"),
   };
@@ -173,11 +167,11 @@ export function previewRequest(action: unknown, args: Args): PreviewRequest {
       return { path: "/method/preview-define", body: buildDefineBody(args) };
     case "update":
       return {
-        path: `/method/${methodUid(args.methodUid)}/preview-update`,
+        path: `/method/${pathUid(methodUid(args.methodUid))}/preview-update`,
         body: buildUpdateBody(args),
       };
     case "remove":
-      return { path: `/method/${methodUid(args.methodUid)}/preview-remove` };
+      return { path: `/method/${pathUid(methodUid(args.methodUid))}/preview-remove` };
     default:
       throw new Error(`action must be define, update or remove, got ${JSON.stringify(action)}`);
   }

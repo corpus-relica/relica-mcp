@@ -12,7 +12,7 @@ describe("buildScriptBody", () => {
   });
 
   it("adds collectionUid when given", () => {
-    assert.deepEqual(buildScriptBody([step], 1049), { steps: [step], collectionUid: 1049 });
+    assert.deepEqual(buildScriptBody([step], "1049"), { steps: [step], collectionUid: "1049" });
     assert.deepEqual(buildScriptBody([step], null), { steps: [step] });
   });
 
@@ -31,8 +31,8 @@ describe("buildScriptBody", () => {
     );
   });
 
-  it("refuses a collectionUid that isn't a positive integer", () => {
-    for (const uid of ["1049", 0, -1, 1.5]) {
+  it("refuses a collectionUid that isn't a UID, a number included", () => {
+    for (const uid of [1049, "0", "-1", "1.5"]) {
       assert.throws(() => buildScriptBody([step], uid), /collectionUid/, JSON.stringify(uid));
     }
   });
@@ -40,9 +40,9 @@ describe("buildScriptBody", () => {
 
 describe("buildCommitBody", () => {
   it("adds the key", () => {
-    assert.deepEqual(buildCommitBody([step], 1049, "k1"), {
+    assert.deepEqual(buildCommitBody([step], "1049", "k1"), {
       steps: [step],
-      collectionUid: 1049,
+      collectionUid: "1049",
       key: "k1",
     });
     assert.deepEqual(buildCommitBody([step], undefined, "k1"), { steps: [step], key: "k1" });
