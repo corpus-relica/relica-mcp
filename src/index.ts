@@ -660,25 +660,26 @@ const server = new Server(
     capabilities: {
       tools: {},
     },
-    instructions: `RELICA is a semantic knowledge graph built on Gellish. All knowledge is facts (subject-predicate-object triples). Relations and aspects are entities with their own UIDs, not edge labels or key-value pairs.
+    instructions: `RELICA is a semantic knowledge graph built on Gellish. All knowledge is facts (subject-relation-object triples). Relations and aspects are entities with their own UIDs, not edge labels or fields.
 
-STRUCTURE: kinds form a taxonomy via 1146 (specialization), rooted at 730000 (anything). Individuals attach to kinds via 1225 (classification). Other relations are lateral. get_entity_type tells kind from individual.
+STRUCTURE: kinds form a taxonomy via 1146 (specialization), rooted at 730000 (anything). Individuals attach to kinds via 1225 (classification); other relations are lateral. get_entity_type tells kind from individual.
 
 QUINTESSENTIAL TYPES decide which methods apply (get_entity_category):
   730044 physical object | 790229 aspect | 193671 occurrence
-  160170 role | 2850 relation | 790123 state ('information' 970002 counts as aspect)
+  160170 role | 2850 relation | 790123 state (information 970002 counts as aspect)
 
-READING: search_text in plain words first (by name or meaning; colours, units and other values only via valuesOf) → get_entity_category → get_model → list_methods. pull_model follows several relations, or a chain of any length, in one call. get_specialization_hierarchy walks the taxonomy; get_all_related_facts gives lateral facts (no 1146); get_facts_relating_entities connects two. Unknown UID? search_by_uid.
+READING: search_text in plain words first (by name or meaning; colours, units and other values only via valuesOf) → get_entity_category → get_model → list_methods. pull_model follows many relations, or a chain, in one call. get_specialization_hierarchy walks the taxonomy; get_all_related_facts gives lateral facts (no 1146); get_facts_relating_entities connects two. Unknown UID? search_by_uid.
 
 WRITING takes one of two checked paths:
-- VOCABULARY (kinds, supertypes, defining aspects, values): describe_model_type → preview_model → review → submit_model, or the createKind / defineRelationKind methods.
-- INDIVIDUALS and edits: list_methods (forIndividuals on the kind) → dry_run_script → review → commit_script. reclassify, changeSupertype, rename and the remove methods change what exists. invoke_method = one unreviewed step.
-- Never mint a kind while modelling individuals: classify under the most specific existing kind that is certainly true, and keep the source's word as the description.
-- A refusal means fix the input; never get around it with raw facts.
-- If no method or payload fits, say so and name the gap.
+- VOCABULARY (kinds, supertypes, defining aspects, values): describe_model_type → preview_model → review → submit_model, or createKind / defineRelationKind.
+- INDIVIDUALS and edits: list_methods (forIndividuals on the kind) → dry_run_script → review → commit_script. reclassify, changeSupertype, rename and remove methods change what exists. invoke_method = one unreviewed step.
+- Never mint a kind while modelling individuals: classify under the most specific existing kind that is certainly true; keep the source's word as description.
+- A refusal means fix the input, never get around it with raw facts.
+- If nothing fits, say so and name the gap.
 
 ASPECTS: entity →1727→ aspect →1225→ aspect kind; value via 5020 (quality) or 5025 + unit (quantity).
-RELATIONS: relation kinds define role-1 (4731) and role-2 (4733); synonyms 1981, inverse phrases 1986 (reverse LH/RH).`,
+RELATIONS: relation kinds define role-1 (5944) and role-2 (5945); base phrases 6066, inverse phrases 1986 (reverse LH/RH).
+UIDS are text: "730044", or a number as # and its value ("#34E-1" is 3.4).`,
   }
 );
 
