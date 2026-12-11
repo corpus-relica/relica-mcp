@@ -1,0 +1,209 @@
+{
+ "source": "systema-relica-public packages/types/src/uid-edge-cases.ts (#27, #28): a UID case is stored or temporary there; copied for #36",
+ "cases": [
+  {
+   "uid": "0",
+   "isUid": false
+  },
+  {
+   "uid": "007",
+   "isUid": false
+  },
+  {
+   "uid": " 5",
+   "isUid": false
+  },
+  {
+   "uid": "5 ",
+   "isUid": false
+  },
+  {
+   "uid": "5.0",
+   "isUid": false
+  },
+  {
+   "uid": "-5",
+   "isUid": false
+  },
+  {
+   "uid": "",
+   "isUid": false
+  },
+  {
+   "uid": "logic:1",
+   "isUid": false
+  },
+  {
+   "uid": "#",
+   "isUid": false
+  },
+  {
+   "uid": "#007",
+   "isUid": false
+  },
+  {
+   "uid": "#-0",
+   "isUid": false
+  },
+  {
+   "uid": "#-0E-1",
+   "isUid": false
+  },
+  {
+   "uid": "#1E+6",
+   "isUid": false
+  },
+  {
+   "uid": "#3E-01",
+   "isUid": false
+  },
+  {
+   "uid": "#34E-0",
+   "isUid": false
+  },
+  {
+   "uid": "#34E-100",
+   "isUid": false
+  },
+  {
+   "uid": "#3.4",
+   "isUid": false
+  },
+  {
+   "uid": "#34e-1",
+   "isUid": false
+  },
+  {
+   "uid": "9007199254740992",
+   "isUid": false
+  },
+  {
+   "uid": "1",
+   "isUid": true
+  },
+  {
+   "uid": "99",
+   "isUid": true
+  },
+  {
+   "uid": "100",
+   "isUid": true
+  },
+  {
+   "uid": "#5",
+   "isUid": true
+  },
+  {
+   "uid": "#0",
+   "isUid": true
+  },
+  {
+   "uid": "#-101",
+   "isUid": true
+  },
+  {
+   "uid": "#34E-1",
+   "isUid": true
+  },
+  {
+   "uid": "#340E-2",
+   "isUid": true
+  },
+  {
+   "uid": "#-5E-1",
+   "isUid": true
+  },
+  {
+   "uid": "#0E-1",
+   "isUid": true
+  },
+  {
+   "uid": "#1E-99",
+   "isUid": true
+  },
+  {
+   "uid": "#1000000",
+   "isUid": true
+  },
+  {
+   "uid": "730000",
+   "isUid": true
+  },
+  {
+   "uid": "999999999",
+   "isUid": true
+  },
+  {
+   "uid": "1000000000",
+   "isUid": true
+  },
+  {
+   "uid": "1999999999",
+   "isUid": true
+  },
+  {
+   "uid": "2000000000",
+   "isUid": true
+  },
+  {
+   "uid": "2999999999",
+   "isUid": true
+  },
+  {
+   "uid": "3000000000",
+   "isUid": true
+  },
+  {
+   "uid": "9007199254740991",
+   "isUid": true
+  },
+  {
+   "uid": "14999999",
+   "isUid": true
+  },
+  {
+   "uid": "15000000",
+   "isUid": true
+  },
+  {
+   "uid": "15000101",
+   "isUid": true
+  },
+  {
+   "uid": "20261001",
+   "isUid": true
+  },
+  {
+   "uid": "20261340",
+   "isUid": true
+  },
+  {
+   "uid": "20260100",
+   "isUid": true
+  },
+  {
+   "uid": "20260000",
+   "isUid": true
+  },
+  {
+   "uid": "20240229",
+   "isUid": true
+  },
+  {
+   "uid": "20230229",
+   "isUid": true
+  },
+  {
+   "uid": "29991231",
+   "isUid": true
+  },
+  {
+   "uid": "29999999",
+   "isUid": true
+  },
+  {
+   "uid": "30000000",
+   "isUid": true
+  }
+ ]
+}
