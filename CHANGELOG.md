@@ -1,0 +1,28 @@
+# Changelog
+
+## 2.0.0
+
+Breaking: UIDs are text, to match Systema Relica's move to text UIDs and the
+Gellish 2020 library (systema-relica-public#26–#36).
+
+- Every UID parameter is a string with a pattern: digits (`"730044"`), or for
+  a number value `#` and the number as written (`"#34E-1"` is 3.4,
+  `"#340E-2"` is 3.40, a different number). A UID sent as a JSON number is
+  refused before any request, with a message saying to send it in quotes;
+  Portal refuses one too. This covers nested UIDs (a fact batch's
+  `lh_object_uid`, a script step's `target`) and the method script's
+  `args`, which take UIDs as text.
+- UIDs in request paths are encoded (`/model/%2334E-1`), so a `#` number
+  isn't cut off at the `#`.
+- Answers carry UIDs as Portal sends them, as text; `delete_entity`'s
+  report no longer turns fact UIDs into numbers, and orders them as UIDs.
+- Pull specs (`_via`, `_type`) and scaffold payloads (`_uid`) are shown with
+  text UIDs; an empty pick in a form payload is `null`, never `0`
+  (regenerated from systema-relica-public's payload schemas).
+- The instructions name Gellish 2020's relations: a relation's required
+  roles are 5944 and 5945 (4731 and 4733 on the 2012 library), its forward
+  phrases 6066 base phrases, its inverse phrases 1986.
+- `gen:schemas` reads `../systema-relica-public` by default.
+
+Migrating a client: send every UID in quotes, compare UIDs as text, never
+with `Number()`, and keep `#` numbers as they are.

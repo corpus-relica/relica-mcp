@@ -84,8 +84,10 @@ Add to Cline MCP settings:
 
 Every tool refuses an argument it doesn't define, naming it and suggesting a param that differs only in case (`unknown param kindUID for search_text; did you mean kindUid?`), so a misspelt filter is an error rather than an unfiltered answer.
 
+UIDs are text: digits (`"730044"`), or for a number value `#` and the number as written (`"#34E-1"` is 3.4, `"#340E-2"` is 3.40). A UID sent as a JSON number is refused with a message saying to send it in quotes (Portal refuses one too).
+
 ### Search
-- `search_text`: Ranked, typo-tolerant search by any name (synonyms, codes, symbols included) and by meaning (a description or related word can find a thing; names come first), one hit per thing with its nature, category, definition and parents. Narrow with `kindUid` (kinds), `individualsOf` (individuals) or `collectionUid`; find values such as colours or units with `valuesOf` (e.g. `1733` for units). `limit` defaults to 10, max 100. `retrieval.vectors` says whether meaning search ran (`unavailable`: names only this time)
+- `search_text`: Ranked, typo-tolerant search by any name (synonyms, codes, symbols included) and by meaning (a description or related word can find a thing; names come first), one hit per thing with its nature, category, definition and parents. Narrow with `kindUid` (kinds), `individualsOf` (individuals) or `collectionUid`; find values such as colours or units with `valuesOf` (e.g. `"1733"` for units). `limit` defaults to 10, max 100. `retrieval.vectors` says whether meaning search ran (`unavailable`: names only this time)
 - `search_by_uid`: Look up specific entity by UID
 
 ### Entity Operations
@@ -177,10 +179,13 @@ User: "Search for all entities related to meetings"
 Claude: [uses search_text with "meeting"]
 
 User: "Which unit is 'm'?"
-Claude: [uses search_text with "m", valuesOf: 1733]
+Claude: [uses search_text with "m", valuesOf: "1733"]
 
 User: "Show me the semantic model for entity 1000000022"
-Claude: [uses get_model with uid: 1000000022]
+Claude: [uses get_model with uid: "1000000022"]
+
+User: "Is the number 3.4 in the graph?"
+Claude: [uses search_text with "3.4", valuesOf: "928233", then get_model with uid: "#34E-1"]
 
 User: "Add 'R&D' as a synonym of research and development"
 Claude: [uses describe_model_type for "name", preview_model, then submit_model
