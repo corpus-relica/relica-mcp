@@ -242,3 +242,13 @@ The MCP server:
 4. Handles errors and returns formatted responses to Claude
 
 All tools require authentication except `health_check`.
+
+## Contributing
+
+Issues and discussion are welcome. Pull requests require a CLA — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[Apache License 2.0](LICENSE) © Ad Specmentis Foundation. See [NOTICE](NOTICE).
+
+The Systema Relica platform itself is licensed under the [AGPL-3.0](https://github.com/corpus-relica/systema-relica). This client is permissively licensed so you can build applications on Relica under whatever terms you choose.
