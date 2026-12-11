@@ -542,8 +542,8 @@ for (const mode of MODES) {
           assert.equal(emptyPick.outcome, "refused");
           assert.ok(emptyPick.reasons.includes("Pick the relation."), JSON.stringify(emptyPick.reasons));
 
-          // building (40018) is presenter of (4996) physical object: role2 can't be played
-          const rejected = await submitWithItsKey(payload("binary-fact", { left: "40018", relation: "4996", expression: "is presenter of", right: "730044" }));
+          // building (40018) is a presenter of (4996) physical object: role2 can't be played
+          const rejected = await submitWithItsKey(payload("binary-fact", { left: "40018", relation: "4996", expression: "is a presenter of", right: "730044" }));
           assert.equal(rejected.outcome, "refused");
           assert.match(rejected.reasons.join("\n"), /can't play role2/);
         });

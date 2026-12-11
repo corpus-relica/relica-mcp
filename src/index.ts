@@ -190,7 +190,7 @@ class RelicaAPIClient {
 
   async deleteEntities(uids: Uid[]) {
     await this.ensureAuthenticated();
-    const response = await this.client.post("/concept/entities/delete", { uids });
+    const response = await this.client.post("/entities/delete", { uids });
     return unwrapPortal(response.data);
   }
 
