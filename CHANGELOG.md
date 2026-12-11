@@ -24,5 +24,9 @@ Gellish 2020 library (systema-relica-public#26–#36).
   phrases 6066 base phrases, its inverse phrases 1986.
 - `gen:schemas` reads `../systema-relica-public` by default.
 
+Fixed: `delete_entities` (raw writes) posts to Portal's `/entities/delete`;
+it posted to `/concept/entities/delete`, which doesn't exist, so it always
+answered 404.
+
 Migrating a client: send every UID in quotes, compare UIDs as text, never
 with `Number()`, and keep `#` numbers as they are.
