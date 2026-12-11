@@ -266,19 +266,15 @@ class RelicaAPIClient {
     return unwrapPortal(response.data);
   }
 
-  async emptyCollection(uid: Uid, confirmReferences?: boolean) {
+  async emptyCollection(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.post(`/api/collections/${pathUid(uid)}/empty`, undefined, {
-      params: confirmReferences ? { confirmReferences: "true" } : undefined,
-    });
+    const response = await this.client.post(`/api/collections/${pathUid(uid)}/empty`);
     return unwrapPortal(response.data);
   }
 
-  async dropCollection(uid: Uid, confirmReferences?: boolean) {
+  async dropCollection(uid: Uid) {
     await this.ensureAuthenticated();
-    const response = await this.client.delete(`/api/collections/${pathUid(uid)}`, {
-      params: confirmReferences ? { confirmReferences: "true" } : undefined,
-    });
+    const response = await this.client.delete(`/api/collections/${pathUid(uid)}`);
     return unwrapPortal(response.data);
   }
 
@@ -810,7 +806,7 @@ function listedTools() {
       },
       {
         name: "collection_references",
-        description: "What dropping or emptying a collection would leave dangling: facts in OTHER collections (that you can see) using things defined only in this one, i.e. every defining 1146/1225/1726 fact of the thing sits here. Answers {uid, count, examples} (up to 10 facts, lowest fact UID first, with lh/rel/rh names). Look before drop_collection or empty_collection with confirmReferences. Allowed on a collection you own (an admin: any you can see), your default included.",
+        description: "What dropping or emptying a collection would leave dangling: facts in OTHER collections (that you can see) using things defined only in this one, i.e. every defining 1146/1225/1726 fact of the thing sits here. Answers {uid, count, examples} (up to 10 facts, lowest fact UID first, with lh/rel/rh names). Look before drop_collection or empty_collection, which are refused while it lists anything. Allowed on a collection you own (an admin: any you can see), your default included.",
         inputSchema: {
           type: "object",
           properties: {
@@ -821,30 +817,22 @@ function listedTools() {
       },
       {
         name: "empty_collection",
-        description: "Delete every fact in a collection but keep the collection (its classification and memberships). Who may: a non-admin only a collection that is isOwned, not isPublic and not isDefault (see get_entity_collections); an admin also a public one, never their own default. Refused (409) when facts in other collections use things defined only in this one, unless confirmReferences is true: call collection_references first and confirm only if leaving those facts dangling is acceptable. Undoes only what was ADDED in the collection; changes to things outside it stay. Answers {uid, name, deletedFactCount}.",
+        description: "Delete every fact in a collection but keep the collection (its classification and memberships). Who may: a non-admin only a collection that is isOwned, not isPublic and not isDefault (see get_entity_collections); an admin also a public one, never their own default. Refused (409) when facts in other collections use things defined only in this one (collection_references lists them: move or delete those first), and (422) when it would cut anything off from 730000 \"anything\"; nothing overrides either. Undoes only what was ADDED in the collection; changes to things outside it stay. Answers {uid, name, deletedFactCount}.",
         inputSchema: {
           type: "object",
           properties: {
             uid: uidSchema("Collection UID"),
-            confirmReferences: {
-              type: "boolean",
-              description: "Empty even though facts in other collections use things defined only in it",
-            },
           },
           required: ["uid"],
         },
       },
       {
         name: "drop_collection",
-        description: "Delete a collection and all its facts. Who may: a non-admin only a collection that is isOwned, not isPublic and not isDefault (see get_entity_collections); an admin also a public one, never their own default. Refused (409) when facts in other collections use things defined only in this one, unless confirmReferences is true: call collection_references first and confirm only if leaving those facts dangling is acceptable. Undoes only what was ADDED in the collection: a rename, a reclassification, a method's deprecate: or any other change to things outside it stays. Answers deletedCollection {uid, name} and affectedFacts {count}.",
+        description: "Delete a collection and all its facts. Who may: a non-admin only a collection that is isOwned, not isPublic and not isDefault (see get_entity_collections); an admin also a public one, never their own default. Refused (409) when facts in other collections use things defined only in this one (collection_references lists them: move or delete those first), and (422) when it would cut anything off from 730000 \"anything\"; nothing overrides either. Undoes only what was ADDED in the collection: a rename, a reclassification, a method's deprecate: or any other change to things outside it stays. Answers deletedCollection {uid, name} and affectedFacts {count}.",
         inputSchema: {
           type: "object",
           properties: {
             uid: uidSchema("Collection UID"),
-            confirmReferences: {
-              type: "boolean",
-              description: "Drop even though facts in other collections use things defined only in it",
-            },
           },
           required: ["uid"],
         },
@@ -1686,7 +1674,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [
             {
               type: "text",
-              text: JSON.stringify(await client.emptyCollection(a.uid, a.confirmReferences), null, 2),
+              text: JSON.stringify(await client.emptyCollection(a.uid), null, 2),
             },
           ],
         };
@@ -1696,7 +1684,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [
             {
               type: "text",
-              text: JSON.stringify(await client.dropCollection(a.uid, a.confirmReferences), null, 2),
+              text: JSON.stringify(await client.dropCollection(a.uid), null, 2),
             },
           ],
         };

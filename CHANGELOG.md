@@ -28,5 +28,10 @@ Fixed: `delete_entities` (raw writes) posts to Portal's `/entities/delete`;
 it posted to `/concept/entities/delete`, which doesn't exist, so it always
 answered 404.
 
+Removed: `confirmReferences` on `empty_collection` and `drop_collection`.
+Systema Relica stopped reading it in #1073, so it never pushed a refused
+empty or drop through; the tools now say what does: move or delete the facts
+`collection_references` lists, then try again.
+
 Migrating a client: send every UID in quotes, compare UIDs as text, never
 with `Number()`, and keep `#` numbers as they are.

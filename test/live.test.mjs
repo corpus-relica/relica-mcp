@@ -336,8 +336,9 @@ for (const mode of MODES) {
         ({ uid: collectionUid } = await ok("create_collection", { name: `relica-mcp live test ${run}` }));
       });
       after(async () => {
-        if (otherUid) await server.call("drop_collection", { uid: otherUid, confirmReferences: true });
-        if (collectionUid) await server.call("drop_collection", { uid: collectionUid, confirmReferences: true });
+        // The other collection first: it holds the facts that point into this one
+        if (otherUid) await server.call("drop_collection", { uid: otherUid });
+        if (collectionUid) await server.call("drop_collection", { uid: collectionUid });
       });
 
       it("marks a created collection owned, not default, not public", async () => {
@@ -671,7 +672,7 @@ for (const mode of MODES) {
         });
       });
 
-      it("refuses to empty or drop a referenced collection unless confirmed, then empties and drops it", async () => {
+      it("refuses to empty or drop a referenced collection, with no way past, then drops it once nothing points in", async () => {
         assert.ok(wheelUid, "the commit test made a wheel");
         ({ uid: otherUid } = await ok("create_collection", { name: `relica-mcp live other ${run}` }));
         // A gadget in the other collection, part of the wheel defined only in this one
@@ -689,17 +690,21 @@ for (const mode of MODES) {
           const refused = await server.call(name, { uid: collectionUid });
           assert.equal(refused.isError, true, `${name}: ${refused.text}`);
           assert.match(refused.text, /409[\s\S]*Collection is still referenced/);
+          // The old confirmReferences is gone (Portal stopped reading it in #1073): refused by name
+          const old = await server.call(name, { uid: collectionUid, confirmReferences: true });
+          assert.equal(old.isError, true, `${name}: ${old.text}`);
+          assert.match(old.text, /unknown param confirmReferences/);
         }
 
-        const emptied = await ok("empty_collection", { uid: collectionUid, confirmReferences: true });
-        assert.ok(emptied.deletedFactCount >= 3, JSON.stringify(emptied));
-        // Emptied, it defines nothing, so the drop needs no confirm.
-        const dropped = await ok("drop_collection", { uid: collectionUid });
-        assert.equal(dropped.deletedCollection.uid, collectionUid);
-        collectionUid = undefined;
+        // Dropping the other collection takes the pointing fact with it
         const droppedOther = await ok("drop_collection", { uid: otherUid });
         assert.equal(droppedOther.deletedCollection.uid, otherUid);
         otherUid = undefined;
+        const emptied = await ok("empty_collection", { uid: collectionUid });
+        assert.ok(emptied.deletedFactCount >= 3, JSON.stringify(emptied));
+        const dropped = await ok("drop_collection", { uid: collectionUid });
+        assert.equal(dropped.deletedCollection.uid, collectionUid);
+        collectionUid = undefined;
       });
     });
   });
