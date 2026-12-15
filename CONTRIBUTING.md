@@ -14,5 +14,6 @@ The CLA process is being set up. Until it is in place, pull requests can be open
 
 ## Ground rules
 
+- Read [docs/design-notes.md](docs/design-notes.md): the rules for changing the server, and what to update when systema-relica changes.
 - Run the build and tests before opening a PR.
 - Never commit secrets or tokens, including in docs and examples.

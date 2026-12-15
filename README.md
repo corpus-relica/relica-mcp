@@ -252,6 +252,8 @@ All tools require authentication except `health_check`.
 
 Issues and discussion are welcome. Pull requests require a CLA — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+The rules for changing the server are in [docs/design-notes.md](docs/design-notes.md).
+
 ## License
 
 [Apache License 2.0](LICENSE) © Ad Specmentis Foundation. See [NOTICE](NOTICE).
