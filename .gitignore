@@ -7,3 +7,6 @@ docs/dev/cc-archive/
 .context/
 SCRATCHPAD_*
 SESSION_LOG_*
+
+# Local Claude Code instructions, never version-controlled
+/CLAUDE.local.md
