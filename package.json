@@ -12,7 +12,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "start": "node dist/index.js",
-    "test": "npm run build && node --test --test-concurrency=1 test/uid.test.mjs test/search.test.mjs test/modelling.test.mjs test/methods.test.mjs test/raw-writes.test.mjs test/entity-delete.test.mjs test/fact-delete.test.mjs test/method-authoring.test.mjs test/tool-args.test.mjs test/uid-args.test.mjs test/budget.test.mjs",
+    "test": "npm run build && node --test --test-concurrency=1 test/uid.test.mjs test/search.test.mjs test/modelling.test.mjs test/methods.test.mjs test/raw-writes.test.mjs test/entity-delete.test.mjs test/fact-delete.test.mjs test/method-authoring.test.mjs test/tool-args.test.mjs test/uid-args.test.mjs test/budget.test.mjs test/client-auth.test.mjs",
     "test:live": "npm run build && node --test --test-concurrency=1 test/live.test.mjs",
     "gen:schemas": "node scripts/gen-modelling-schemas.mjs"
   },
