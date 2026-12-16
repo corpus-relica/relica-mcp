@@ -2,6 +2,6 @@
 
 MCP (Model Context Protocol) server for the Relica semantic knowledge platform. Exposes Portal API endpoints as MCP tools for LLM integration.
 
-## Project Context
+## Design notes
 
-@PROJECT_LORE.md
+@docs/design-notes.md
