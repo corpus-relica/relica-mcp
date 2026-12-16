@@ -587,7 +587,11 @@ for (const mode of MODES) {
           made.set(written.name, written.methodEntityUid);
           return written;
         };
-        const adminOnly = (t) => !admin && t.skip("the account isn't an admin");
+        const adminOnly = (t) => {
+          if (admin) return false;
+          t.skip("the account isn't an admin (an API token never is)");
+          return true;
+        };
 
         before(async () => {
           const probe = await server.call("preview_method", { ...method(), kindUid: "730044", action: "define" });
