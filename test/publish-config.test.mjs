@@ -27,7 +27,7 @@ describe("the published package", () => {
   });
 
   it("runs as `npx relica-mcp`: one bin, the built server, with a node shebang", () => {
-    assert.deepEqual(pkg.bin, { "relica-mcp": "./dist/index.js" });
+    assert.deepEqual(pkg.bin, { "relica-mcp": "dist/index.js" });
     const first = readFileSync(new URL("../dist/index.js", import.meta.url), "utf8").split("\n")[0];
     assert.equal(first, "#!/usr/bin/env node");
   });

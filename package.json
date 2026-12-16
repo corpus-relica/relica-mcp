@@ -23,7 +23,7 @@
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "relica-mcp": "./dist/index.js"
+    "relica-mcp": "dist/index.js"
   },
   "files": [
     "dist",
