@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0
+
+Published to npmjs: `npx -y relica-mcp` runs the server with no checkout.
+
+- `RELICA_USERNAME` signs in with your username. `RELICA_EMAIL` still
+  works, as an older name for it: Portal has always taken that value as the
+  username, never as an email address.
+- Missing credentials are reported with both ways to sign in:
+  `RELICA_API_TOKEN`, or `RELICA_USERNAME` and `RELICA_PASSWORD`.
+- The README leads with an API token and gives Claude Code
+  (`claude mcp add`) and Claude Desktop setups; it documents Portal on 2204
+  (Relica run from source) and 8204 (the appliance), not Archivist's 3000.
+
 ## 2.0.0
 
 Breaking: UIDs are text, to match Systema Relica's move to text UIDs and the
