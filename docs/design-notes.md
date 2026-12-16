@@ -49,6 +49,12 @@ Paths in [systema-relica](https://github.com/corpus-relica/systema-relica) are f
 
 - **Generated data that `src/` imports is a `.ts` module, not `.json`** (as `src/modelling-schemas.ts` is). With `module: ES2022`, tsc refuses the `with { type: "json" }` import attribute Node's ESM needs, so a `.json` import breaks either the build or the run.
 
+## Packaging and the README
+
+- **The npm package holds the built server and its notices only** (`files` in `package.json`; `prepack` builds first). Anything else in the checkout, local settings included, stays out. Test: `test/publish-config.test.mjs`.
+- **Where Relica is and how to sign in are read in `src/config.ts`** (`RELICA_MCP_RAW_WRITES` in `src/raw-writes.ts`). Every `RELICA_*` setting the server reads is documented in the README; the README and `.env.example` name no setting the server doesn't read. Test: `test/readme.test.mjs`, which also checks the README's ports (2204 and 8204, never Archivist's 3000), its `npx -y relica-mcp` examples and its links.
+- Releasing: [RELEASING.md](RELEASING.md).
+
 ## Snapshots of systema-relica
 
 Much of this server restates what systema-relica decides: tool schemas mirror Portal's request shapes, and descriptions state Archivist's rules. Nothing updates them for you. When one of these changes in systema-relica, update the matching part here, or the agent gets wrong instructions, silent failures or 400s.

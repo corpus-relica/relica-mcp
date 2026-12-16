@@ -1,84 +1,79 @@
 # Relica MCP Server
 
-Model Context Protocol (MCP) server for Systema Relica API, providing Claude with direct access to your semantic knowledge graphs.
+An [MCP](https://modelcontextprotocol.io) server for [Systema Relica](https://github.com/corpus-relica/systema-relica), a semantic knowledge graph built on Gellish. It lets Claude, and any other MCP client, search, read and write a Relica graph through Relica's own checks.
 
-## Features
+- **Search**: ranked, typo-tolerant search by any name and by meaning, one hit per thing; UID lookup
+- **Read**: semantic models, taxonomy hierarchies, classifications, and several relations or whole chains in one call
+- **Write through the server's checks**: modelling form payloads (preview, then submit) and method scripts (dry run, then commit); admins define methods the same way
+- **Collections**: create, empty and drop collections you own, a place for experiments
+- **Raw writes are off** unless `RELICA_MCP_RAW_WRITES=1`: they skip the checks the forms and methods make
 
-This MCP exposes your Relica API as tools that Claude can use:
+## Quick start
 
-- **Search**: Ranked, typo-tolerant name search (one hit per thing) and UID lookup
-- **Entity Operations**: Resolve, delete, get hierarchies and classifications
-- **Fact Operations**: Query fact triples and classifications
-- **Model Operations**: Get semantic models, or pull several relations and whole chains in one call; preview a modelling form payload and submit it through the server's checks
-- **Methods**: List an entity's methods, dry-run calls and scripts, commit a reviewed script; admins define, update and remove methods through the server's checks
-- **Checked writes only**: tools that write raw facts are off unless `RELICA_MCP_RAW_WRITES=1`
-- **Collections**: Create, empty and drop collections you own, a place for experiments
-- **Kinds**: Query and filter entity kinds (types)
-- **Environment**: Retrieve environment information
+You need a running Relica and an account on it (see [Running Relica](#running-relica)), and Node.js 18 or later.
 
-## Installation
+**1. Make an API token.** Sign in to Viewfinder, open **Settings**, and under **API Access Tokens** choose **Create Token**. The token starts with `srt_`, is shown once, and doesn't expire; revoke it on the same page.
+
+**2. Add the server to your client.**
+
+Claude Code:
 
 ```bash
-cd relica-mcp
-npm install
-npm run build
+claude mcp add relica \
+  -e RELICA_BASE_URL=http://localhost:2204 \
+  -e RELICA_API_TOKEN=srt_your-token \
+  -- npx -y relica-mcp
 ```
+
+Claude Desktop: add this to `claude_desktop_config.json` (**Settings → Developer → Edit Config**; on macOS it is `~/Library/Application Support/Claude/claude_desktop_config.json`, on Windows `%APPDATA%\Claude\claude_desktop_config.json`), then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "relica": {
+      "command": "npx",
+      "args": ["-y", "relica-mcp"],
+      "env": {
+        "RELICA_BASE_URL": "http://localhost:2204",
+        "RELICA_API_TOKEN": "srt_your-token"
+      }
+    }
+  }
+}
+```
+
+Other MCP clients (Cline, Cursor …) take the same command, `npx -y relica-mcp`, and the same environment variables.
+
+**3. Try it.** Ask Claude "Search Relica for car" or "What kinds of vehicle are there in Relica?".
 
 ## Configuration
 
-The MCP server requires three environment variables:
+The server reads its settings from the environment; it doesn't read a `.env` file.
 
-- `RELICA_BASE_URL`: Your Relica API base URL (default: `http://localhost:3000`)
-- `RELICA_EMAIL`: Your Relica account email
-- `RELICA_PASSWORD`: Your Relica account password
+| Variable | Meaning |
+|---|---|
+| `RELICA_BASE_URL` | Where Relica's gateway (Portal) answers. `http://localhost:2204` (the default) for Relica run from source, `http://localhost:8204` for the appliance, `https://<your domain>` for a server |
+| `RELICA_API_TOKEN` | An API token (`srt_…`). The recommended way to sign in |
+| `RELICA_USERNAME`, `RELICA_PASSWORD` | Sign in with your username and password instead of a token. `RELICA_EMAIL` is accepted as an older name for `RELICA_USERNAME`, but either way the value is your **username**, not your email address |
+| `RELICA_MCP_RAW_WRITES` | `1` (or `true`) lists and allows the raw write tools (see [Raw writes](#raw-writes)). Leave it unset for agents |
 
-Optional:
+When `RELICA_API_TOKEN` is set, the username and password are not used. The server acts as that account: it sees the collections the account can see, and writes into the account's default collection or one it owns.
 
-- `RELICA_API_TOKEN`: Sign in with an API token instead of email and password
-- `RELICA_MCP_RAW_WRITES`: `1` (or `true`) lists and allows the raw write tools (see [Raw writes](#raw-writes)). Leave it unset for agents
+To sign in with a username and password in Claude Code:
 
-### For Claude Desktop
-
-Add to your Claude Desktop config file:
-
-**MacOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-**Windows**: `%APPDATA%/Claude/claude_desktop_config.json`
-
-```json
-{
-  "mcpServers": {
-    "relica": {
-      "command": "node",
-      "args": ["/absolute/path/to/relica-mcp/dist/index.js"],
-      "env": {
-        "RELICA_BASE_URL": "http://localhost:3000",
-        "RELICA_EMAIL": "your-email@example.com",
-        "RELICA_PASSWORD": "your-password"
-      }
-    }
-  }
-}
+```bash
+claude mcp add relica \
+  -e RELICA_BASE_URL=http://localhost:2204 \
+  -e RELICA_USERNAME=your-username \
+  -e RELICA_PASSWORD=your-password \
+  -- npx -y relica-mcp
 ```
 
-### For Cline (VS Code)
+## Running Relica
 
-Add to Cline MCP settings:
+The server needs a running Relica to talk to. To run one yourself, follow the [quick start in Systema Relica's README](https://github.com/corpus-relica/systema-relica#quick-start): it runs every service from source, with the gateway on port 2204, and its first-run setup makes your admin account.
 
-```json
-{
-  "mcpServers": {
-    "relica": {
-      "command": "node",
-      "args": ["/absolute/path/to/relica-mcp/dist/index.js"],
-      "env": {
-        "RELICA_BASE_URL": "http://localhost:3000",
-        "RELICA_EMAIL": "your-email@example.com",
-        "RELICA_PASSWORD": "your-password"
-      }
-    }
-  }
-}
-```
+The appliance, a packaged Relica in Docker (`docs/dev/appliance.md` in Systema Relica), answers on port 8204. API tokens can't be made on the appliance yet (an open issue in Systema Relica), so sign in there with a username and password.
 
 ## Available Tools
 
@@ -196,6 +191,17 @@ Claude: [uses create_collection, list_methods with forIndividuals, dry_run_scrip
          (create, create, makePartOf with $references), then commit_script with its key]
 ```
 
+## From source
+
+```bash
+git clone https://github.com/corpus-relica/relica-mcp.git
+cd relica-mcp
+npm install
+npm run build
+```
+
+Then use `node /absolute/path/to/relica-mcp/dist/index.js` where the quick start says `npx -y relica-mcp`.
+
 ## Development
 
 ```bash
@@ -211,8 +217,8 @@ npm test
 
 # Live tests against a running Portal. They write only into an owned
 # collection they create and drop, plus, with an admin account, test methods
-# they remove. Each auth mode runs only if its
-# credentials are set: RELICA_EMAIL + RELICA_PASSWORD, RELICA_API_TOKEN;
+# they remove. Each auth mode runs only if its credentials are set:
+# RELICA_USERNAME + RELICA_PASSWORD, RELICA_API_TOKEN;
 # RELICA_BASE_URL defaults to http://localhost:2204
 npm run test:live
 
@@ -226,13 +232,17 @@ npm run gen:schemas
 npm start
 ```
 
+Releases are described in [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Troubleshooting
 
-**Authentication Issues**: Verify your email and password are correct in the config. The server authenticates on first API call.
+**Authentication fails**: with a token, check it was copied whole and hasn't been revoked (Viewfinder's Settings page lists your tokens). With a username and password, check you gave the username, not the email address. The server signs in on its first call to Relica, so the error shows on the first tool call, not at start.
 
-**Connection Refused**: Ensure your Relica API is running on the configured base URL.
+**Connection refused**: Relica isn't answering at `RELICA_BASE_URL`. From source, the gateway is on 2204 (`curl http://localhost:2204/health`); on the appliance, 8204. Port 3000 is Archivist, an internal service: the server must talk to the gateway.
 
-**Tool Not Found**: After config changes, restart Claude Desktop/Cline completely.
+**`spawn npx ENOENT` in Claude Desktop**: Claude Desktop can't find `npx` on its path (common when Node.js is installed with nvm). Give the full path as `command`, the output of `which npx`.
+
+**Tool not found**: after a configuration change, restart the client completely (for Claude Code, start a new session).
 
 **Long script commits**: `dry_run_script`, `commit_script` and `submit_model` can take up to 120 s on the server. The server sets no HTTP timeout of its own; if your MCP client cuts a tool call off sooner, raise its tool-call timeout. A `commit_script` or `submit_model` cut off this way may still have written: check the graph before trying again.
 
@@ -240,13 +250,12 @@ npm start
 
 ## Architecture
 
-The MCP server:
-1. Authenticates with Relica API using provided credentials
-2. Stores access token for subsequent requests
-3. Exposes API endpoints as MCP tools with proper schemas
-4. Handles errors and returns formatted responses to Claude
+The server runs on stdio, started by your MCP client. It:
+1. Signs in to Relica's gateway (Portal) with the API token, or with the username and password (renewing the session when it expires)
+2. Exposes Portal's endpoints as MCP tools with input schemas, and refuses arguments a tool doesn't define
+3. Returns Portal's answers to the client, failures included
 
-All tools require authentication except `health_check`.
+Every tool needs a signed-in account except `health_check`.
 
 ## Contributing
 
