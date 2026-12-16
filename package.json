@@ -1,20 +1,50 @@
 {
   "name": "relica-mcp",
-  "version": "2.0.0",
+  "version": "2.1.0",
+  "description": "MCP server that gives Claude and other MCP clients access to a Systema Relica knowledge graph",
   "license": "Apache-2.0",
-  "description": "MCP server for Systema Relica API",
+  "author": "Ad Specmentis Foundation",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "relica",
+    "gellish",
+    "knowledge-graph",
+    "claude"
+  ],
+  "homepage": "https://github.com/corpus-relica/relica-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/corpus-relica/relica-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/corpus-relica/relica-mcp/issues"
+  },
   "type": "module",
   "main": "dist/index.js",
   "bin": {
     "relica-mcp": "./dist/index.js"
   },
+  "files": [
+    "dist",
+    "NOTICE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
     "start": "node dist/index.js",
-    "test": "npm run build && node --test --test-concurrency=1 test/config.test.mjs test/uid.test.mjs test/search.test.mjs test/modelling.test.mjs test/methods.test.mjs test/raw-writes.test.mjs test/entity-delete.test.mjs test/fact-delete.test.mjs test/method-authoring.test.mjs test/tool-args.test.mjs test/uid-args.test.mjs test/budget.test.mjs test/client-auth.test.mjs test/public-files.test.mjs",
+    "test": "npm run build && node --test --test-concurrency=1 test/config.test.mjs test/uid.test.mjs test/search.test.mjs test/modelling.test.mjs test/methods.test.mjs test/raw-writes.test.mjs test/entity-delete.test.mjs test/fact-delete.test.mjs test/method-authoring.test.mjs test/tool-args.test.mjs test/uid-args.test.mjs test/budget.test.mjs test/client-auth.test.mjs test/publish-config.test.mjs test/public-files.test.mjs",
     "test:live": "npm run build && node --test --test-concurrency=1 test/live.test.mjs",
-    "gen:schemas": "node scripts/gen-modelling-schemas.mjs"
+    "gen:schemas": "node scripts/gen-modelling-schemas.mjs",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.4",
