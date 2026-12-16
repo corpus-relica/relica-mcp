@@ -24,11 +24,13 @@ page is needed to use the server.
    `NOTICE`, `README.md`, `CHANGELOG.md` and `package.json`, nothing else.
    `test/publish-config.test.mjs` checks the list.
 5. **Run it as a user would.** `npm pack` writes `relica-mcp-X.Y.Z.tgz`. In
-   an empty folder outside the checkout, start it the way the README's
-   Claude Desktop example does, with the tarball in place of the package
-   name: `npx -y ./relica-mcp-X.Y.Z.tgz`, with `RELICA_BASE_URL` and a token
-   in the environment. An MCP client (or `claude mcp add` with a scratch
-   name) should list the tools and answer `health_check`.
+   an empty folder outside the checkout, add it to Claude Code the way the
+   README does, with the tarball in place of the package:
+   `claude mcp add relica-check -e RELICA_BASE_URL=… -e RELICA_API_TOKEN=… -- npx -y --package=/path/to/relica-mcp-X.Y.Z.tgz relica-mcp`.
+   `claude mcp get relica-check` should say Connected; ask a session to
+   search for something, then `claude mcp remove relica-check`. (`npx`
+   takes a tarball only with `--package`: given as the command, the path
+   is run as a program and fails.)
 6. **Commit** the version, the lockfile and the CHANGELOG.
 7. **Publish.** `npm publish` from the checkout. `prepack` builds first, so
    the package always holds a fresh `dist`. npm may ask you to sign in

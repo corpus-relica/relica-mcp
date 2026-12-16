@@ -57,7 +57,7 @@ The server reads its settings from the environment; it doesn't read a `.env` fil
 | `RELICA_USERNAME`, `RELICA_PASSWORD` | Sign in with your username and password instead of a token. `RELICA_EMAIL` is accepted as an older name for `RELICA_USERNAME`, but either way the value is your **username**, not your email address |
 | `RELICA_MCP_RAW_WRITES` | `1` (or `true`) lists and allows the raw write tools (see [Raw writes](#raw-writes)). Leave it unset for agents |
 
-When `RELICA_API_TOKEN` is set, the username and password are not used. The server acts as that account: it sees the collections the account can see, and writes into the account's default collection or one it owns.
+When `RELICA_API_TOKEN` is set, the username and password are not used. The server acts as that account: it sees the collections the account can see, and writes into the account's default collection or one it owns. An API token never carries admin rights, even an admin's: to author methods (the admin-only tools), sign in with the username and password.
 
 To sign in with a username and password in Claude Code:
 
@@ -126,7 +126,7 @@ Methods are defined in the graph. The checked way to write individuals is a scri
 A dry run's new UIDs are burned: the commit mints different ones. `collectionUid` must be your default or a collection you own.
 
 ### Method authoring (admin only)
-Method definitions are global: every caller is offered them, whatever the collection. Preview first, then send the same input with the preview's `key`. A non-admin gets 403.
+Method definitions are global: every caller is offered them, whatever the collection. Preview first, then send the same input with the preview's `key`. A non-admin gets 403, and so does a session signed in with an API token: sign in with the admin's username and password.
 
 - `preview_method`: Check a define, update or remove (`action`); nothing is written. Answers `mounts`, `reasons` (each one refuses: a DSL that doesn't parse, an unknown bracket key, an `invoke:` of no mounted method, a duplicate name on that kind and side, a mount the method's relations don't allow, a remove while another method calls it), `warnings` and, when nothing refuses, a `key`. Its description carries the DSL basics
 - `define_method`: Define a method on a kind; `isStatic: true` for the kind itself (1727), otherwise for its individuals (2069)
