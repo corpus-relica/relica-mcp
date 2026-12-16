@@ -43,7 +43,7 @@ Paths in [systema-relica](https://github.com/corpus-relica/systema-relica) are f
 
 - **A live test that writes writes only into an owned collection it creates, and drops it in `after`,** as the "writing" block does. A drop removes only what was added in that collection, so a write anywhere else stays behind; `after` runs even when a test fails.
 - **A live test that defines methods removes them in `after`, callers first, before the collection is dropped,** as the "method authoring" block does. Method definitions are global, not in any collection, so a drop leaves them offered to every caller, and a method another method still calls can't be removed.
-- **Neither the server nor `npm run test:live` reads `.env`.** Export the credentials (`RELICA_BASE_URL`, `RELICA_EMAIL` and `RELICA_PASSWORD`, or `RELICA_API_TOKEN`) or pass them with `node --env-file`. Without them every live auth mode is skipped and the run still passes.
+- **Neither the server nor `npm run test:live` reads `.env`.** Export the credentials (`RELICA_BASE_URL`, `RELICA_USERNAME` and `RELICA_PASSWORD`, or `RELICA_API_TOKEN`) or pass them with `node --env-file`. Without them every live auth mode is skipped and the run still passes.
 
 ## Build
 

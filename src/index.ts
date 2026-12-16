@@ -29,14 +29,8 @@ import {
   previewRequest,
   requireKey,
 } from "./method-authoring.js";
+import { NO_CREDENTIALS_MESSAGE, readConfig, RelicaConfig } from "./config.js";
 
-// Configuration interface
-interface RelicaConfig {
-  baseUrl: string;
-  email?: string;
-  password?: string;
-  apiToken?: string;
-}
 
 // API Client class
 class RelicaAPIClient {
@@ -139,12 +133,12 @@ class RelicaAPIClient {
   }
 
   private async authenticate(): Promise<void> {
-    if (!this.config.email || !this.config.password) {
-      throw new Error("Email and password required for authentication");
+    if (!this.config.username || !this.config.password) {
+      throw new Error(NO_CREDENTIALS_MESSAGE);
     }
 
     const response = await this.client.post("/auth/login", {
-      username: this.config.email,
+      username: this.config.username,
       password: this.config.password,
     });
 
@@ -679,13 +673,7 @@ UIDS are text: "730044", or a number as # and its value ("#34E-1" is 3.4).`,
   }
 );
 
-// Get config from environment
-const config: RelicaConfig = {
-  baseUrl: process.env.RELICA_BASE_URL || "http://localhost:2204",
-  email: process.env.RELICA_EMAIL,
-  password: process.env.RELICA_PASSWORD,
-  apiToken: process.env.RELICA_API_TOKEN,
-};
+const config: RelicaConfig = readConfig(process.env);
 
 const client = new RelicaAPIClient(config);
 

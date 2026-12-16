@@ -1,6 +1,6 @@
 // Live tests against a running Portal (npm run test:live). Each auth mode
 // runs only when its credentials are in the environment:
-//   sign-in:   RELICA_EMAIL + RELICA_PASSWORD
+//   sign-in:   RELICA_USERNAME (or RELICA_EMAIL, its older name) + RELICA_PASSWORD
 //   API token: RELICA_API_TOKEN
 // RELICA_BASE_URL defaults to http://localhost:2204. Nothing is written outside
 // one owned collection that the "writing" block creates and drops.
@@ -12,12 +12,14 @@ import { fileURLToPath } from "node:url";
 const SERVER = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 const BASE_URL = process.env.RELICA_BASE_URL || "http://localhost:2204";
 
+const USERNAME = process.env.RELICA_USERNAME || process.env.RELICA_EMAIL;
+
 const MODES = [
   {
     name: "sign-in",
-    env: { RELICA_EMAIL: process.env.RELICA_EMAIL, RELICA_PASSWORD: process.env.RELICA_PASSWORD },
-    skip: !(process.env.RELICA_EMAIL && process.env.RELICA_PASSWORD) &&
-      "set RELICA_EMAIL and RELICA_PASSWORD",
+    env: { RELICA_USERNAME: USERNAME, RELICA_PASSWORD: process.env.RELICA_PASSWORD },
+    skip: !(USERNAME && process.env.RELICA_PASSWORD) &&
+      "set RELICA_USERNAME and RELICA_PASSWORD",
   },
   {
     name: "API token",
@@ -29,7 +31,7 @@ const MODES = [
 /** The MCP server on stdio, with only one auth mode's credentials (and raw writes off unless given). */
 function startServer(authEnv) {
   const env = { ...process.env, RELICA_BASE_URL: BASE_URL };
-  for (const key of ["RELICA_EMAIL", "RELICA_PASSWORD", "RELICA_API_TOKEN", "RELICA_MCP_RAW_WRITES"]) {
+  for (const key of ["RELICA_USERNAME", "RELICA_EMAIL", "RELICA_PASSWORD", "RELICA_API_TOKEN", "RELICA_MCP_RAW_WRITES"]) {
     delete env[key];
   }
   Object.assign(env, authEnv);
