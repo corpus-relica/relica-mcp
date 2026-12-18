@@ -20,7 +20,7 @@ Claude Code:
 
 ```bash
 claude mcp add relica \
-  -e RELICA_BASE_URL=http://localhost:2204 \
+  -e RELICA_BASE_URL=http://localhost:8204 \
   -e RELICA_API_TOKEN=srt_your-token \
   -- npx -y relica-mcp
 ```
@@ -34,7 +34,7 @@ Claude Desktop: add this to `claude_desktop_config.json` (**Settings → Develop
       "command": "npx",
       "args": ["-y", "relica-mcp"],
       "env": {
-        "RELICA_BASE_URL": "http://localhost:2204",
+        "RELICA_BASE_URL": "http://localhost:8204",
         "RELICA_API_TOKEN": "srt_your-token"
       }
     }
@@ -63,7 +63,7 @@ To sign in with a username and password in Claude Code:
 
 ```bash
 claude mcp add relica \
-  -e RELICA_BASE_URL=http://localhost:2204 \
+  -e RELICA_BASE_URL=http://localhost:8204 \
   -e RELICA_USERNAME=your-username \
   -e RELICA_PASSWORD=your-password \
   -- npx -y relica-mcp
@@ -71,9 +71,7 @@ claude mcp add relica \
 
 ## Running Relica
 
-The server needs a running Relica to talk to. To run one yourself, follow the [quick start in Systema Relica's README](https://github.com/corpus-relica/systema-relica#quick-start): it runs every service from source, with the gateway on port 2204, and its first-run setup makes your admin account.
-
-The appliance, a packaged Relica in Docker (`docs/dev/appliance.md` in Systema Relica), answers on port 8204. API tokens can't be made on the appliance yet (an open issue in Systema Relica), so sign in there with a username and password.
+The server needs a running Relica to talk to. To run your own, follow [Getting started](https://github.com/corpus-relica/systema-relica/blob/main/docs/getting-started.md) in Systema Relica: it starts the appliance, a packaged Relica in Docker that answers on `http://localhost:8204`, runs its setup wizard, which makes your admin account, and shows where in **Settings** to make an API token. The examples above use that address. Relica run from source (Systema Relica's dev mode) answers on `http://localhost:2204` instead, the server's default.
 
 ## Available Tools
 
